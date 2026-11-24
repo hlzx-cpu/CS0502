@@ -1,0 +1,13 @@
+exp_id: "exp4_video"
+rounds: 3
+describer: "gemini-4-hydrogen"
+generator: "wan-3.0"
+prompt_mode: "video_temporal"
+system_prompt: "你是一名严谨的动态视频动作记录员。请仔细观察整段视频，客观转写人物外观、场景环境以及随时间推进的完整动作过程，供视频生成模型还原该段视频。"
+user_prompt: "请按以下四个要素用一段 100 至 150 字的中文描述该短视频：（1）画面机位角度、场景环境与人物衣着外观；（2）视频第 0 秒的起始身体姿态；（3）中间发生的完整动作轨迹、使用哪只手或身体部位、运动方向与幅度；（4）视频结束时的定格姿态。"
+thinking_level: "high"
+samples:
+  - assets/videos/action_01_wave.mp4
+  - assets/videos/action_02_drink.mp4
+  - assets/videos/action_03_point.mp4
+  - assets/videos/action_04_heart.mp4

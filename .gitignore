@@ -1,0 +1,23 @@
+.DS_Store
+/.venv/
+__pycache__/
+*.py[cod]
+/.pytest_cache/
+/.ruff_cache/
+/.mypy_cache/
+/.coverage
+/.env
+/.env.*
+!/.env.example
+
+# 原始媒体、逐轮结果和大体积产出通过交大云盘同步
+/assets/
+/raw_assets/
+/runs/
+/outputs/*
+!/outputs/tables/
+/outputs/tables/*
+!/outputs/tables/error_attribution.csv
+!/outputs/tables/vector_metrics.csv
+!/outputs/tables/video_vector_metrics.csv
+!/outputs/tables/vision_metrics.csv

@@ -1,0 +1,40 @@
+[project]
+name = "cs0502"
+version = "0.1.0"
+description = "AI 版传话游戏课程项目"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "httpx>=0.28.0",
+    "openai>=1.55.0",
+    "pillow>=11.0.0",
+    "python-dotenv>=1.0.1",
+    "pyyaml>=6.0.2",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.3.0"]
+video = ["opencv-python"]
+vector = [
+    "matplotlib",
+    "opencv-python",
+    "pandas",
+    "plotly",
+    "rapidocr-onnxruntime",
+    "scikit-image",
+    "seaborn",
+    "sentence-transformers",
+    "transformers",
+    "umap-learn",
+]
+vision = [
+    "matplotlib",
+    "opencv-python",
+    "plotly",
+    "scikit-image",
+    "scikit-learn",
+    "streamlit",
+]
+slides = ["matplotlib", "python-pptx"]
+
+[tool.uv]
+package = false

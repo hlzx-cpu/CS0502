@@ -1,0 +1,34 @@
+# CS0502 · AI 版传话游戏
+
+用多轮「媒体 → 文字描述 → 媒体」传递实验，比较提示词详略、同级模型与媒体类型对信息保留的影响。当前仓库包含工程骨架、实验配置和协作文档，传递管线与量化模块待各角色实现。
+
+## 开发准备
+
+在仓库根目录执行。基础环境适用于角色 1，其余角色可按需附加依赖组。
+
+```sh
+uv sync --locked
+uv sync --locked --group video   # 角色 2
+uv sync --locked --group vector  # 角色 3
+uv sync --locked --group vision  # 角色 4
+uv sync --locked --group slides  # 角色 5
+```
+
+角色 1 和角色 2 联调时，将 .env.example 复制为 .env，填写团队实际使用的中转站地址和密钥。原始图像、视频及逐轮结果从交大云盘同步到仓库根目录下的对应路径。
+
+## 协作入口
+
+| 角色 | 开发范围 | 主要交付 |
+| --- | --- | --- |
+| 1 | `src/image_pipeline/`、`configs/exp1_*.yaml`、`configs/exp2_*.yaml` | 静态图像基准和提示词详略对照 |
+| 2 · 仓库所有者 | `src/video_pipeline/`、`configs/exp3*.yaml`、`configs/exp4_*.yaml` | 同级图像模型对照、短视频管线、失真归因表 |
+| 3 | `src/quant_vector/`、`docs/report/` | 向量与 OCR 指标、统计图、报告统稿 |
+| 4 | `src/quant_vision/`、`src/app/` | 视觉量化、光流图和交互面板 |
+| 5 | `scripts/` | 测试图集准备、PPT 脚本与课堂互动 |
+
+各角色从 `main` 拉分支，按功能提交 PR。涉及共享配置、依赖或数据格式的改动，在 PR 中请上下游角色一起审阅。
+
+- [系统架构与数据契约](docs/architecture.md)
+- [项目设计与分工方案](docs/AI版传话游戏_项目设计与分工方案.md)
+- [五角色同学简明指南](docs/AI版传话游戏_五角色同学简明指南/)
+- [五角色 Agent 执行指南](docs/AI版传话游戏_五角色Agent执行指南/)
