@@ -9,9 +9,9 @@ import pytest
 from openai import DefaultHttpxClient, OpenAI
 from PIL import Image
 
-from src.image_pipeline import cli
+from src.image_pipeline import cli, relay_client
 from src.image_pipeline.config import load_config, load_relay_settings
-from src.image_pipeline.relay_client import RelayClient, image_data_url
+from src.image_pipeline.relay_client import image_data_url
 from src.image_pipeline.runner import METADATA_FIELDS, is_round_complete
 
 CONFIGS = Path(__file__).resolve().parents[1] / "configs"
@@ -33,6 +33,7 @@ def picture(color="red", image_format="PNG") -> bytes:
 class FakeRelay:
     def __init__(self):
         self.calls = []
+        self.authorization_headers = []
         self.description = "红底上有一张海报。"
         self.images = [picture("green"), picture("blue")]
         self.response_kind = "base64"
@@ -48,6 +49,7 @@ class FakeRelay:
     def __call__(self, request):
         data = json.loads(request.content)
         self.calls.append((request.url.path, data))
+        self.authorization_headers.append(request.headers.get("authorization"))
         if request.url.path.endswith("/chat/completions"):
             return httpx2.Response(
                 200,
@@ -73,20 +75,18 @@ def run_local(tmp_path, monkeypatch):
     photo.parent.mkdir(parents=True)
     photo.write_bytes(picture())
     relay = FakeRelay()
-    def make_relay(settings):
-        sdk = OpenAI(
-            base_url=settings.base_url,
-            api_key=settings.api_key,
-            max_retries=0,
+
+    def make_sdk(**options):
+        return OpenAI(
+            **options,
             http_client=DefaultHttpxClient(transport=httpx2.MockTransport(relay)),
         )
-        return RelayClient(settings, sdk=sdk)
 
     def get_media(url, **kwargs):
         with httpx.Client(transport=httpx.MockTransport(relay.get_media)) as client:
             return client.get(url, **kwargs)
 
-    monkeypatch.setattr(cli, "RelayClient", make_relay)
+    monkeypatch.setattr(relay_client, "OpenAI", make_sdk)
     monkeypatch.setattr(httpx, "get", get_media)
 
     def run(*args, config=BASELINE, rounds=1):
@@ -119,8 +119,30 @@ def test_invalid_config_and_missing_key(tmp_path):
     config.write_text(BASELINE.read_text().replace("rounds: 5", "rounds: true"), encoding="utf-8")
     with pytest.raises(ValueError, match="rounds"):
         load_config(config)
-    with pytest.raises(ValueError, match="RELAY_API_KEY"):
+    with pytest.raises(ValueError, match="RELAY_BASE_URL"):
         load_relay_settings(tmp_path / ".env")
+
+
+def test_split_relay_keys_are_sent_to_their_own_routes(run_local):
+    run, relay, _ = run_local
+    with Path(".env").open("a", encoding="utf-8") as env_file:
+        env_file.write(
+            "RELAY_DESCRIBER_API_KEY=test-describer-key\n"
+            "RELAY_GENERATOR_API_KEY=test-generator-key\n"
+        )
+    assert run() == 0
+    assert relay.authorization_headers == ["Bearer test-describer-key", "Bearer test-generator-key"]
+
+
+def test_missing_generation_key_stops_before_requests(run_local, capsys):
+    run, relay, _ = run_local
+    Path(".env").write_text(
+        "RELAY_BASE_URL=https://relay.example/v1\nRELAY_DESCRIBER_API_KEY=test-describer-key\n",
+        encoding="utf-8",
+    )
+    assert run() == 1
+    assert "RELAY_GENERATOR_API_KEY" in capsys.readouterr().err
+    assert not relay.calls
 
 
 def test_round_archive_previous_image_and_resume(run_local):
@@ -138,6 +160,7 @@ def test_round_archive_previous_image_and_resume(run_local):
         "/v1/chat/completions", "/v1/images/generations",
         "/v1/chat/completions", "/v1/images/generations",
     ]
+    assert relay.authorization_headers == ["Bearer test-only-key"] * 4
     for i in (1, 2):
         folder = path / f"round_{i:02d}"
         metadata = json.loads((folder / "metadata.json").read_text())

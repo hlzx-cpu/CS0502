@@ -46,7 +46,8 @@ class ExperimentConfig:
 @dataclass(frozen=True)
 class RelaySettings:
     base_url: str
-    api_key: str = field(repr=False)
+    describer_api_key: str = field(repr=False)
+    generator_api_key: str = field(repr=False)
 
 
 def load_config(path: Path) -> ExperimentConfig:
@@ -100,9 +101,8 @@ def load_config(path: Path) -> ExperimentConfig:
 def load_relay_settings(path: Path) -> RelaySettings:
     values = dotenv_values(path, interpolate=False)
     base_url = (values.get("RELAY_BASE_URL") or "").strip()
-    api_key = (values.get("RELAY_API_KEY") or "").strip()
-    if not base_url or not api_key:
-        raise ValueError(f"{path}: 请填写 RELAY_BASE_URL 和 RELAY_API_KEY")
+    if not base_url:
+        raise ValueError(f"{path}: 请填写 RELAY_BASE_URL")
     try:
         url = urlsplit(base_url)
         valid = (
@@ -116,4 +116,11 @@ def load_relay_settings(path: Path) -> RelaySettings:
         valid = False
     if not valid:
         raise ValueError(f"{path}: RELAY_BASE_URL 必须是有效的 HTTP(S) 接口根地址")
-    return RelaySettings(base_url, api_key)
+    shared_key = (values.get("RELAY_API_KEY") or "").strip()
+    keys = []
+    for name in ("RELAY_DESCRIBER_API_KEY", "RELAY_GENERATOR_API_KEY"):
+        key = (values.get(name) or "").strip() or shared_key
+        if not key:
+            raise ValueError(f"{path}: 请填写 {name} 或共用的 RELAY_API_KEY")
+        keys.append(key)
+    return RelaySettings(base_url, *keys)

@@ -24,9 +24,10 @@ uv sync --locked --group slides  # 角色 5
 uv run --locked pytest tests/test_image_pipeline.py
 ```
 
-真实联调前，在本机 `.env` 填写 `RELAY_BASE_URL` 和 `RELAY_API_KEY`。地址使用中转站提供的
-OpenAI 兼容接口根地址，通常以 `/v1` 结尾。密钥需要有权调用 YAML 中 `describer` 和 `generator`
-指定的模型。将同一张临时原图存为 `outputs/pilot/assets/images/poster/poster_01.png`，分别验证两个配置。
+真实联调前，在本机 `.env` 填写 `RELAY_BASE_URL`。地址使用中转站提供的 OpenAI 兼容接口根地址，通常以
+`/v1` 结尾。看图令牌填 `RELAY_DESCRIBER_API_KEY`，生图令牌填 `RELAY_GENERATOR_API_KEY`。
+两步使用同一令牌时，可以只填 `RELAY_API_KEY`。将同一张临时原图存为
+`outputs/pilot/assets/images/poster/poster_01.png`，分别验证两个配置。
 
 ```sh
 uv run --locked python -m src.image_pipeline.cli --config configs/exp1_baseline.yaml --sample poster_01 --max-rounds 1 --assets-dir outputs/pilot/assets/images --runs-dir outputs/pilot/runs

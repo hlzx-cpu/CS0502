@@ -45,22 +45,26 @@ def image_data_url(path: Path) -> str:
 
 
 class RelayClient:
-    def __init__(self, settings: RelaySettings, sdk: OpenAI | None = None):
-        self.sdk = sdk if sdk is not None else OpenAI(
+    def __init__(self, settings: RelaySettings):
+        self.describer = OpenAI(
             base_url=settings.base_url,
-            api_key=settings.api_key,
+            api_key=settings.describer_api_key,
             timeout=TIMEOUT,
             max_retries=0,
         )
+        self.generator = self.describer
+        if settings.generator_api_key != settings.describer_api_key:
+            self.generator = self.describer.with_options(api_key=settings.generator_api_key)
 
     def close(self) -> None:
-        self.sdk.close()
+        # 两个 SDK 客户端复用同一 HTTP 连接池。
+        self.describer.close()
 
     def describe_image(
         self, image_path: Path, model: str, system_prompt: str, user_prompt: str
     ) -> str:
         try:
-            response = self.sdk.chat.completions.with_raw_response.create(
+            response = self.describer.chat.completions.with_raw_response.create(
                 model=model,
                 messages=[
                     {"role": "system", "content": system_prompt},
@@ -86,7 +90,7 @@ class RelayClient:
 
     def generate_image(self, prompt: str, model: str, size: str, output_path: Path) -> None:
         try:
-            response = self.sdk.images.with_raw_response.generate(
+            response = self.generator.images.with_raw_response.generate(
                 model=model, prompt=prompt, size=size, n=1
             )
             if response.status_code != 200:
