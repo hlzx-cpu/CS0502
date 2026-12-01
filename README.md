@@ -32,3 +32,29 @@ uv sync --locked --group slides  # 角色 5
 - [项目设计与分工方案](docs/AI版传话游戏_项目设计与分工方案.md)
 - [五角色同学简明指南](docs/AI版传话游戏_五角色同学简明指南/)
 - [五角色 Agent 执行指南](docs/AI版传话游戏_五角色Agent执行指南/)
+
+## 交大云盘与文件交接
+
+用 jAccount 登录后进入 [CS0502大作业协作空间](https://pan.sjtu.edu.cn/web/desktop/collaborationSpaceList?spaceId=space3om2jmeny21gu&id=31670&name=CS0502%E5%A4%A7%E4%BD%9C%E4%B8%9A&spaceOrgId=1)。
+组员可先看 [简明指南](https://pan.sjtu.edu.cn/web/desktop/collaborationSpaceList?spaceId=space3om2jmeny21gu&id=31670&name=CS0502%E5%A4%A7%E4%BD%9C%E4%B8%9A&spaceOrgId=1&path=%E7%AE%80%E6%98%8E%E6%8C%87%E5%8D%97)，里面有五角色同学简明指南和项目设计与分工方案。
+
+```text
+CS0502大作业/
+├── 简明指南/          五角色同学简明指南、项目设计与分工方案
+├── assets/
+│   ├── images/        photo/、comic/、poster/、chart/
+│   └── videos/        正式视频素材
+├── pilot/
+│   └── runs/          真实接口试跑结果
+├── runs/              已验收的正式实验结果
+├── outputs/
+│   ├── tables/        指标与归因表
+│   ├── figures/       分析图表和轨迹数据
+│   └── vision/        视觉分析产出
+└── docs/              最终报告、PPT 和备用录屏
+```
+
+图片清单随正式图集放到 `assets/image_manifest.csv`。下载素材和结果时保留目录层级。
+试跑和正式结果都按 `<exp_id>/<sample_id>/round_<两位轮次>/` 归档。代码、配置、报告源稿及仓库允许跟踪的 CSV 通过 GitHub 协作。
+
+2026 年 12 月 1 日核对，指南和目录已就位，`pilot/runs/` 与 `runs/` 暂无结果文件。

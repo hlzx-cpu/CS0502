@@ -7,7 +7,7 @@ flowchart LR
     Images["角色 5 · 原始图集"] --> ImagePipeline["角色 1 · 图像基准与提示词对照"]
     Images --> Contrast["角色 2 · 同级图像模型对照"]
     Videos["角色 2 · 原始动作视频"] --> VideoPipeline["角色 2 · 短视频传递"]
-    ImagePipeline --> Runs["jBox · runs/"]
+    ImagePipeline --> Runs["交大云盘 Pan · runs/"]
     Contrast --> Runs
     VideoPipeline --> Runs
     Runs --> Attribution["角色 2 · 失真归因"]
@@ -48,8 +48,10 @@ flowchart LR
 
 ## 角色 2 交接
 
-在 `src/video_pipeline/` 实现 `prepare_videos.py`、`image_contrast_runner.py`、`video_runner.py`、`attribution_exporter.py`。组 3A、3B 和 4 的 `runs/` 归档经 jBox 交给角色 3 与角色 4。组 1、3A、3B 和 4 的典型失真事件写进 `outputs/tables/error_attribution.csv`，供角色 3 绘图。
+在 `src/video_pipeline/` 实现 `prepare_videos.py`、`image_contrast_runner.py`、`video_runner.py`、`attribution_exporter.py`。组 3A、3B 和 4 的 `runs/` 归档通过交大云盘 Pan 交给角色 3 与角色 4。组 1、3A、3B 和 4 的典型失真事件写进 `outputs/tables/error_attribution.csv`，供角色 3 绘图。
 
 CSV 表头为 `exp_id,sample_id,category,round,feature_type,loss_stage,evidence_summary`。`loss_stage` 使用 `describer_omission`、`generator_deviation`、`hallucination_amplification`。角色指南规定至少 40 条具体记录，并列出了 `feature_type` 的合法值和证据判定方法。
 
 GitHub 同步源代码、配置、报告文稿及 Git 已放行的四份交接 CSV。交大云盘同步 `assets/`、`raw_assets/`、`runs/` 和其余生成产出，如图表、交互图数据和演示视频。
+
+团队协作空间入口与目录分布见 [交大云盘与文件交接](../README.md#交大云盘与文件交接)。
