@@ -20,13 +20,19 @@ uv sync --locked --group slides  # 角色 5
 
 | 角色 | 开发范围 | 主要交付 |
 | --- | --- | --- |
-| 1 | `src/image_pipeline/`、`configs/exp1_*.yaml`、`configs/exp2_*.yaml` | 静态图像基准和提示词详略对照 |
-| 2 · 仓库所有者 | `src/video_pipeline/`、`configs/exp3*.yaml`、`configs/exp4_*.yaml` | 同级图像模型对照、短视频管线、失真归因表 |
+| 1 · 组长及仓库所有者 | `src/image_pipeline/`、`configs/exp1_*.yaml`、`configs/exp2_*.yaml` | 静态图像基准和提示词详略对照 |
+| 2 | `src/video_pipeline/`、`configs/exp3*.yaml`、`configs/exp4_*.yaml` | 同级图像模型对照、短视频管线、失真归因表 |
 | 3 | `src/quant_vector/`、`docs/report/` | 向量与 OCR 指标、统计图、报告统稿 |
 | 4 | `src/quant_vision/`、`src/app/` | 视觉量化、光流图和交互面板 |
 | 5 | `scripts/` | 测试图集准备、PPT 脚本与课堂互动 |
 
-各角色从 `main` 拉分支，按功能提交 PR。涉及共享配置、依赖或数据格式的改动，在 PR 中请上下游角色一起审阅。
+### 分支与 PR
+
+组员及各自的 Agent 从最新的 `main` 新建任务分支，例如 `role5/prepare-assets`。在任务分支提交并推送，以 `main` 为目标发起 PR。禁止直接提交或推送到 `main`，组员及其 Agent 提交 PR 后由组长统一安排合并。
+
+组长和组长授权的主 Agent 负责集中审阅、协调修改和执行合并。PR 中写明负责角色、改动范围、验证结果和待交接事项。涉及共享配置、依赖或数据格式的改动，邀请受影响的上下游角色一同审阅。
+
+Agent 开工前先读取仓库根目录的 [AGENTS.md](AGENTS.md) 和对应角色指南。
 
 - [系统架构与数据契约](docs/architecture.md)
 - [项目设计与分工方案](docs/AI版传话游戏_项目设计与分工方案.md)
