@@ -53,6 +53,18 @@ uv run --locked python -m src.image_pipeline.cli --config configs/exp2_short_pro
 正式归档验收后，将两个实验目录同步到[交大云盘 Pan](https://pan.sjtu.edu.cn/)团队共享目录下的 `runs/`。
 交接用的试跑数据放在云盘单独目录。
 
+### 汇报展示图
+
+两组同一正式样本均验收后，可在仓库根目录离线导出第 0–5 轮对照图和第 1 轮流程图。
+
+```sh
+uv run --locked python -m src.image_pipeline.preview --sample poster_01 --label 校园科学讲座海报
+```
+
+输出为 `outputs/figures/role1_transmission/<sample_id>-rounds.png` 和 `<sample_id>-first-round.png`。
+两张图都保留图像宽高比，标注接口实际返回的像素尺寸。将这份目录上传到交大云盘的同名路径。
+如自动检测不到中文字体，可用 `--font` 指定本机中文字体文件。
+
 - [角色 1 报告初稿](docs/report_sec2_1_and_2_2.md)
 - [角色 1 汇报讲稿](docs/slides_role1_notes.md)
 
