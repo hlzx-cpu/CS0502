@@ -1,6 +1,6 @@
 # CS0502 · AI 版传话游戏
 
-用多轮「媒体 → 文字描述 → 媒体」传递实验，比较提示词详略、同级模型与媒体类型对信息保留的影响。当前仓库包含工程骨架、实验配置和协作文档，传递管线与量化模块待各角色实现。
+用多轮「媒体 → 文字描述 → 媒体」传递实验，比较提示词详略、同级模型与媒体类型对信息保留的影响。静态图像管线支持基准组、简短描述组和逐轮归档校验。
 
 ## 开发准备
 
@@ -15,6 +15,43 @@ uv sync --locked --group slides  # 角色 5
 ```
 
 角色 1 和角色 2 联调时，将 .env.example 复制为 .env，填写团队实际使用的中转站地址和密钥。原始图像、视频及逐轮结果从交大云盘同步到仓库根目录下的对应路径。
+
+## 角色 1 · 静态图像实验
+
+在仓库根目录运行模拟接口测试。测试使用临时图像与临时归档，覆盖两组完整轮数。
+
+```sh
+uv run --locked pytest tests/test_image_pipeline.py
+```
+
+真实联调前，在本机 `.env` 填写 `RELAY_BASE_URL` 和 `RELAY_API_KEY`。地址使用中转站提供的
+OpenAI 兼容接口根地址，通常以 `/v1` 结尾。密钥需要有权调用 YAML 中 `describer` 和 `generator`
+指定的模型。将同一张临时原图存为 `outputs/pilot/assets/images/poster/poster_01.png`，分别验证两个配置。
+
+```sh
+uv run --locked python -m src.image_pipeline.cli --config configs/exp1_baseline.yaml --sample poster_01 --max-rounds 1 --assets-dir outputs/pilot/assets/images --runs-dir outputs/pilot/runs
+uv run --locked python -m src.image_pipeline.cli --config configs/exp2_short_prompt.yaml --sample poster_01 --max-rounds 1 --assets-dir outputs/pilot/assets/images --runs-dir outputs/pilot/runs
+```
+
+试跑时分别打开第 0、1 轮的 PNG，核对第 1 轮的描述与元数据。联调通过且正式素材确认后，
+将正式图集同步到 `assets/images/`。先对同一张正式图用 `--sample` 在两组各跑满 5 轮，
+再执行全量。全量执行时省略 `--sample`，已验证的正式轮次会自动跳过。
+
+```sh
+uv run --locked python -m src.image_pipeline.cli --config configs/exp1_baseline.yaml
+uv run --locked python -m src.image_pipeline.cli --config configs/exp2_short_prompt.yaml
+uv run --locked python -m src.image_pipeline.cli --config configs/exp1_baseline.yaml --verify
+uv run --locked python -m src.image_pipeline.cli --config configs/exp2_short_prompt.yaml --verify
+```
+
+离线校验检查配置要求的样本、PNG、描述和元数据，预期分别为 16 × 6 和 8 × 6 轮，均含第 0 轮。
+同一个归档根目录保存当前实验参数。发现损坏轮次时，程序把它与已有后继轮备份到
+`<runs-dir>/.image_pipeline/`，再从断点恢复。若请求超时，先在中转站核对该请求状态再续跑。
+正式归档验收后，将两个实验目录同步到[交大云盘 Pan](https://pan.sjtu.edu.cn/)团队共享目录下的 `runs/`。
+交接用的试跑数据放在云盘单独目录。
+
+- [角色 1 报告初稿](docs/report_sec2_1_and_2_2.md)
+- [角色 1 汇报讲稿](docs/slides_role1_notes.md)
 
 ## 协作入口
 

@@ -1,0 +1,261 @@
+import json
+from base64 import b64decode, b64encode
+from io import BytesIO
+from pathlib import Path
+
+import httpx
+import httpx2
+import pytest
+from openai import DefaultHttpxClient, OpenAI
+from PIL import Image
+
+from src.image_pipeline import cli
+from src.image_pipeline.config import load_config, load_relay_settings
+from src.image_pipeline.relay_client import RelayClient, image_data_url
+from src.image_pipeline.runner import METADATA_FIELDS, is_round_complete
+
+CONFIGS = Path(__file__).resolve().parents[1] / "configs"
+BASELINE = CONFIGS / "exp1_baseline.yaml"
+SHORT = CONFIGS / "exp2_short_prompt.yaml"
+EXPECTED_FIELDS = {
+    "exp_id", "sample_id", "category", "modality", "round", "describer",
+    "generator", "prompt_mode", "system_prompt", "description", "media_file",
+    "elapsed_describer_sec", "elapsed_generator_sec", "created_at",
+}
+
+
+def picture(color="red", image_format="PNG") -> bytes:
+    with BytesIO() as buffer:
+        Image.new("RGB", (24, 16), color).save(buffer, format=image_format)
+        return buffer.getvalue()
+
+
+class FakeRelay:
+    def __init__(self):
+        self.calls = []
+        self.description = "红底上有一张海报。"
+        self.images = [picture("green"), picture("blue")]
+        self.response_kind = "base64"
+        self.generation_status = 200
+        self.download_status = 200
+
+    def get_media(self, request):
+        assert request.url.host == "media.example"
+        assert "authorization" not in request.headers
+        self.calls.append(("GET", None))
+        return httpx.Response(self.download_status, content=self.images[0])
+
+    def __call__(self, request):
+        data = json.loads(request.content)
+        self.calls.append((request.url.path, data))
+        if request.url.path.endswith("/chat/completions"):
+            return httpx2.Response(
+                200,
+                json={"choices": [{"message": {"role": "assistant", "content": self.description}}]},
+            )
+        index = sum(path.endswith("/images/generations") for path, _ in self.calls) - 1
+        output = {
+            "base64": {"b64_json": b64encode(self.images[index % len(self.images)]).decode()},
+            "url": {"url": "https://media.example/image"},
+            "invalid": {"b64_json": "!!!"},
+        }
+        return httpx2.Response(self.generation_status, json={"data": [output[self.response_kind]]})
+
+
+@pytest.fixture
+def run_local(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "RELAY_BASE_URL=https://relay.example/v1\nRELAY_API_KEY=test-only-key\n", encoding="utf-8"
+    )
+    photo = tmp_path / "assets" / "images" / "poster" / "poster_01.png"
+    photo.parent.mkdir(parents=True)
+    photo.write_bytes(picture())
+    relay = FakeRelay()
+    def make_relay(settings):
+        sdk = OpenAI(
+            base_url=settings.base_url,
+            api_key=settings.api_key,
+            max_retries=0,
+            http_client=DefaultHttpxClient(transport=httpx2.MockTransport(relay)),
+        )
+        return RelayClient(settings, sdk=sdk)
+
+    def get_media(url, **kwargs):
+        with httpx.Client(transport=httpx.MockTransport(relay.get_media)) as client:
+            return client.get(url, **kwargs)
+
+    monkeypatch.setattr(cli, "RelayClient", make_relay)
+    monkeypatch.setattr(httpx, "get", get_media)
+
+    def run(*args, config=BASELINE, rounds=1):
+        return cli.main(
+            ["--config", str(config), "--sample", "poster_01", "--max-rounds", str(rounds), *args]
+        )
+
+    return run, relay, photo
+
+
+def test_current_config_matrix_and_pairing():
+    baseline = load_config(BASELINE)
+    short = load_config(SHORT)
+    assert baseline.rounds == short.rounds == 5
+    assert len(baseline.samples) == 16
+    assert short.samples == tuple(
+        s for s in baseline.samples if s.sample_id.endswith(("_01", "_02"))
+    )
+    assert short.describer == baseline.describer
+    assert short.generator == baseline.generator
+    for filename in ("exp3a_vlm_terra.yaml", "exp3b_t2i_flux.yaml"):
+        contrast = load_config(CONFIGS / filename)
+        assert baseline.system_prompt == contrast.system_prompt
+        assert baseline.user_prompt == contrast.user_prompt
+        assert short.samples == contrast.samples
+
+
+def test_invalid_config_and_missing_key(tmp_path):
+    config = tmp_path / "invalid.yaml"
+    config.write_text(BASELINE.read_text().replace("rounds: 5", "rounds: true"), encoding="utf-8")
+    with pytest.raises(ValueError, match="rounds"):
+        load_config(config)
+    with pytest.raises(ValueError, match="RELAY_API_KEY"):
+        load_relay_settings(tmp_path / ".env")
+
+
+def test_round_archive_previous_image_and_resume(run_local):
+    run, relay, photo = run_local
+    assert b64decode(image_data_url(photo).split(",", 1)[1]) == photo.read_bytes()
+    assert run(rounds=2) == 0
+    path = Path("runs/exp1_baseline/poster_01")
+    assert sorted(x.name for x in (path / "round_00").iterdir()) == ["image.png", "metadata.json"]
+    assert (path / "round_00/image.png").read_bytes() == photo.read_bytes()
+    original = json.loads((path / "round_00/metadata.json").read_text())
+    assert original.keys() == METADATA_FIELDS == EXPECTED_FIELDS
+    assert all(original[key] is None for key in ("describer", "generator", "description"))
+
+    assert [path for path, _ in relay.calls] == [
+        "/v1/chat/completions", "/v1/images/generations",
+        "/v1/chat/completions", "/v1/images/generations",
+    ]
+    for i in (1, 2):
+        folder = path / f"round_{i:02d}"
+        metadata = json.loads((folder / "metadata.json").read_text())
+        assert metadata.keys() == EXPECTED_FIELDS
+        assert metadata["round"] == i
+        assert metadata["created_at"].endswith("+08:00")
+        request = relay.calls[(i - 1) * 2][1]
+        assert request["temperature"] == 0.2 and request["max_tokens"] == 600
+        image_url = request["messages"][1]["content"][1]["image_url"]["url"]
+        assert b64decode(image_url.split(",", 1)[1]) == (
+            path / f"round_{i - 1:02d}/image.png"
+        ).read_bytes()
+        generated = relay.calls[(i - 1) * 2 + 1][1]
+        assert generated["prompt"] == metadata["description"] == (folder / "description.txt").read_text()
+        assert generated["size"] == "1024x1024" and generated["n"] == 1
+        assert is_round_complete(folder)
+    assert run(rounds=2) == 0
+    assert len(relay.calls) == 4
+    Path(".env").unlink()
+    assert run("--verify", rounds=2) == 0
+
+
+@pytest.mark.parametrize("broken_file,content", [
+    ("description.txt", None),
+    ("image.png", None),
+    ("image.png", b"broken"),
+    ("metadata.json", b"{}"),
+])
+def test_broken_round_replays_suffix(run_local, broken_file, content):
+    run, relay, _ = run_local
+    assert run(rounds=2) == 0
+    path = Path("runs/exp1_baseline/poster_01")
+    broken = path / "round_01" / broken_file
+    if content is None:
+        broken.unlink()
+    else:
+        broken.write_bytes(content)
+    assert not is_round_complete(broken.parent)
+    assert run("--verify", rounds=2) == 1
+    assert run(rounds=2) == 0
+    assert len(relay.calls) == 8
+    assert is_round_complete(path / "round_02")
+    assert list(Path("runs/.image_pipeline/exp1_baseline/recovery/poster_01").glob("*/round_02"))
+
+
+@pytest.mark.parametrize("scenario,message,expected_calls", [
+    ("empty", "空描述", 1),
+    ("overlong", "1–30 个汉字", 1),
+    ("status", "HTTP 503", 2),
+    ("other-success-status", "HTTP 201", 2),
+    ("broken-data", "无法解码", 2),
+    ("bad-base64", "无效 Base64", 2),
+    ("bad-download", "HTTP 404", 3),
+])
+def test_failed_requests_leave_no_round(run_local, capsys, scenario, message, expected_calls):
+    run, relay, _ = run_local
+    config = BASELINE
+    if scenario == "empty":
+        relay.description = "  "
+    elif scenario == "overlong":
+        config = SHORT
+        relay.description = "图" * 31
+    elif scenario == "status":
+        relay.generation_status = 503
+    elif scenario == "other-success-status":
+        relay.generation_status = 201
+    elif scenario == "broken-data":
+        relay.images = [b"not an image"]
+    elif scenario == "bad-base64":
+        relay.response_kind = "invalid"
+    else:
+        relay.response_kind = "url"
+        relay.download_status = 404
+
+    assert run(config=config) == 1
+    error = capsys.readouterr().err
+    assert message in error and "poster_01/round_01" in error
+    assert "test-only-key" not in error
+    assert len(relay.calls) == expected_calls
+    path = Path("runs") / load_config(config).exp_id / "poster_01"
+    assert is_round_complete(path / "round_00")
+    assert not (path / "round_01").exists()
+
+
+def test_jpeg_original_and_url_generation_become_png(run_local):
+    run, relay, original = run_local
+    original.unlink()
+    original.with_suffix(".jpg").write_bytes(picture(image_format="JPEG"))
+    relay.response_kind = "url"
+    relay.images = [picture("blue", image_format="WEBP")]
+    assert run("--runs-dir", "pilot/runs", config=SHORT) == 0
+    path = Path("pilot/runs/exp2_short_prompt/poster_01")
+    assert is_round_complete(path / "round_00")
+    assert is_round_complete(path / "round_01")
+    assert relay.calls[-1][0] == "GET"
+
+
+def test_changed_recipe_or_origin_stops_before_new_requests(run_local):
+    run, relay, original = run_local
+    assert run() == 0
+    updated = Path("changed.yaml")
+    updated.write_text(BASELINE.read_text().replace("120 至 180", "100 至 120"), encoding="utf-8")
+    assert run(config=updated, rounds=2) == 1
+    original.write_bytes(picture("purple"))
+    assert run(rounds=2) == 1
+    assert len(relay.calls) == 2
+
+
+@pytest.mark.parametrize("config,expected", [(BASELINE, 16), (SHORT, 8)])
+def test_mock_full_matrix(tmp_path, run_local, config, expected):
+    _, relay, _ = run_local
+    experiment = load_config(config)
+    for sample in experiment.samples:
+        path = sample.input_path(tmp_path / "assets/images")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(picture())
+    command = ["--config", str(config), "--runs-dir", "simulation/runs"]
+    assert cli.main(command) == 0
+    assert len(relay.calls) == expected * 5 * 2
+    assert cli.main([*command, "--verify"]) == 0
+    assert len(relay.calls) == expected * 5 * 2
