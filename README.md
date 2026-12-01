@@ -63,6 +63,7 @@ uv run --locked python -m src.image_pipeline.preview --sample poster_01 --label 
 
 输出为 `outputs/figures/role1_transmission/<sample_id>-rounds.png` 和 `<sample_id>-first-round.png`。
 两张图都保留图像宽高比，标注接口实际返回的像素尺寸。将这份目录上传到交大云盘的同名路径。
+流程图中放不下的描述会标注为节选，完整文本可在对应轮次的 `description.txt` 查到。
 如自动检测不到中文字体，可用 `--font` 指定本机中文字体文件。
 
 - [角色 1 报告初稿](docs/report_sec2_1_and_2_2.md)

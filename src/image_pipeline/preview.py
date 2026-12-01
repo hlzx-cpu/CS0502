@@ -82,6 +82,8 @@ def _wrap_text(draw, text, font, max_width):
     opening_marks = "（【《“‘"
     lines = []
     for paragraph in text.splitlines():
+        if not paragraph.strip():
+            continue
         line = ""
         for char in paragraph:
             next_line = line + char
@@ -118,22 +120,29 @@ def _first_round(sample_dirs, label, fonts, font_path):
         _arrow(draw, 573, y + 219)
         _arrow(draw, 1762, y + 219)
         draw.rounded_rectangle((640, y, 1749, y + 441), radius=16, fill=PANEL)
-        _caption(draw, (674, y + 27), f"{group} · {mode}", fonts.label, accent)
         current = _numbered_round(sample_dirs[index], 1)
         text = (current / "description.txt").read_text(encoding="utf-8").strip()
         body_sizes = (36, 33, 30, 27, 24) if index == 0 else (30, 27, 24)
+        title = f"{group} · {mode}"
         for size_option in body_sizes:
             body_font = ImageFont.truetype(str(font_path), size_option)
             wrapped = _wrap_text(draw, text, body_font, 1029)
             if draw.multiline_textbbox((0, 0), wrapped, font=body_font, spacing=10)[3] <= 325:
                 break
         else:
-            raise ValueError("第 1 轮描述放不进展示页")
+            title += "（节选）"
+            lines = wrapped.splitlines()
+            while lines:
+                lines.pop()
+                wrapped = "\n".join([*lines, "…"])
+                if draw.multiline_textbbox((0, 0), wrapped, font=body_font, spacing=10)[3] <= 325:
+                    break
+        _caption(draw, (674, y + 27), title, fonts.label, accent)
         draw.multiline_text((674, y + 96), wrapped, font=body_font, fill=INK, spacing=10)
         image_size = _picture(board, draw, current / "image.png", (1837, y, 491, 406))
         _caption(draw, (1857, y + 415), image_size, fonts.small, MUTED)
 
-    _caption(draw, (72, 1291), "生成图会作为下一轮的输入。图中文字按模型输出呈现。", fonts.small, MUTED)
+    _caption(draw, (72, 1291), "生成图会作为下一轮的输入。描述原文可查阅第 1 轮归档。", fonts.small, MUTED)
     return board
 
 
