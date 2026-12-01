@@ -57,6 +57,7 @@ CS0502大作业/
 ├── outputs/
 │   ├── tables/        指标与归因表
 │   ├── figures/       分析图表和轨迹数据
+│   │   └── role1_transmission/  两组图像传话展示图
 │   └── vision/        视觉分析产出
 └── docs/              最终报告、PPT 和备用录屏
 ```
@@ -64,4 +65,11 @@ CS0502大作业/
 图片清单随正式图集放到 `assets/image_manifest.csv`。下载素材和结果时保留目录层级。
 试跑和正式结果都按 `<exp_id>/<sample_id>/round_<两位轮次>/` 归档。代码、配置、报告源稿及仓库允许跟踪的 CSV 通过 GitHub 协作。
 
-2026 年 12 月 1 日核对，指南和目录已就位，`pilot/runs/` 与 `runs/` 暂无结果文件。
+### 图像传话展示素材
+
+角色 1 将验收通过的配对样本展示图交接到云盘 `outputs/figures/role1_transmission/`，供角色 5 排入 PPT。
+每个样本的 `<sample_id>-first-round.png` 展示同一张原图、两组第 1 轮的真实描述和生成图；
+`<sample_id>-rounds.png` 并排对照第 0–5 轮。讲流程时先用第一张图，再用第二张图指出从哪一轮开始发生变化。
+
+展示图保留归档图的宽高比与实际像素尺寸。需要查看描述原文和实验参数时，按样本号和轮次回查
+`runs/<exp_id>/<sample_id>/` 和对应的 `experiment_config.json`。案例用来说明可观察变化，跨样本结论结合指标分析。
