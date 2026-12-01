@@ -296,9 +296,8 @@ def prepare(root, sources):
                     additions.append(manifest_row(root, key, item, fields, cols, info))
             for item, dest in pending:
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                content = item.read_bytes()
-                with dest.open("xb") as handle:
-                    handle.write(content)
+                # 暂存图片已校验。硬链接原子创建目标路径，且不会覆盖同名文件。
+                os.link(item, dest)
             if chart_hashes:
                 record = stage / "charts.json"
                 record.write_text(json.dumps(chart_hashes, indent=2)+"\n", encoding="utf8")

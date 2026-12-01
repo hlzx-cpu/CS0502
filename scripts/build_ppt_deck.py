@@ -1,5 +1,6 @@
 import argparse
 import csv
+import hashlib
 import io
 import json
 import re
@@ -519,13 +520,19 @@ class Deck:
             & {n for e, n in self.series if e == TERRA}
             & {n for e, n in self.series if e == FLUX}
         )
-        sample = common[0] if common else None
+        sample = None
+        for candidate in common:
+            originals = (self.series[exp, candidate][0] for exp in (BASE, TERRA, FLUX))
+            if len({hashlib.sha256(path.read_bytes()).digest() for path in originals}) == 1:
+                sample = candidate
+                break
+            self.invalid.append(f"{candidate} — 组 1、3A、3B 的第 0 轮图片不一致，未用于 P07 模型对照。")
         for i, (exp, tag) in enumerate([(BASE, "基准"), (TERRA, "替换理解模型"), (FLUX, "替换生成模型")]):
             x = 0.65 + i * 2.01
             text(s, x, 1.91, 1.94, 0.49, tag, 16, NAVY, True)
             seq = self.series.get((exp, sample))
             self.exhibit(
-                s, (x, 2.61, 1.91, 2.64), seq[5] if seq else None, "第 5 轮", exp + " 同一编号的完整图像归档"
+                s, (x, 2.61, 1.91, 2.64), seq[5] if seq else None, "第 5 轮", exp + " 原始图片一致的完整图像归档"
             )
         text(
             s,
@@ -533,7 +540,7 @@ class Deck:
             5.58,
             5.9,
             0.74,
-            (sample + "，基准组、3A、3B" if sample else "比较时保持样本编号与轮次一致"),
+            (sample + "，基准组、3A、3B" if sample else "比较时保持原始图片、样本编号与轮次一致"),
             17,
             MUTED,
         )
@@ -552,7 +559,7 @@ class Deck:
             17,
             MUTED,
         )
-        self.sources_and_notes(s, "只在样本编号、生成轮次相同的条件下比较两套模型，并让大家看清视频里的动作方向。")
+        self.sources_and_notes(s, "确认原始图片、样本编号和轮次一致后比较模型，并让大家看清视频里的动作方向。")
 
         s = self.slide("语义在五轮传递中走了多远？", "UMAP 将高维图像特征投影到平面，沿同一样本的轮次连接轨迹")
         self.figure(s, (0.66, 1.78, 9.03, 5.21), "figures/fig1_umap_trajectories.png", "UMAP 语义漂移轨迹")
