@@ -2,6 +2,7 @@ import json
 from base64 import b64decode, b64encode
 from io import BytesIO
 from pathlib import Path
+from shutil import copytree
 
 import httpx
 import httpx2
@@ -12,7 +13,7 @@ from PIL import Image
 from src.image_pipeline import cli, relay_client
 from src.image_pipeline.config import load_config, load_relay_settings
 from src.image_pipeline.relay_client import image_data_url
-from src.image_pipeline.runner import METADATA_FIELDS, is_round_complete
+from src.image_pipeline.runner import EXPERIMENT_CONFIG_FILE, METADATA_FIELDS, is_round_complete
 
 CONFIGS = Path(__file__).resolve().parents[1] / "configs"
 BASELINE = CONFIGS / "exp1_baseline.yaml"
@@ -208,7 +209,8 @@ def test_broken_round_replays_suffix(run_local, broken_file, content):
 
 @pytest.mark.parametrize("scenario,message,expected_calls", [
     ("empty", "空描述", 1),
-    ("overlong", "1–30 个汉字", 1),
+    ("overlong", "不超过 30 个字符", 1),
+    ("overlong-mixed", "不超过 30 个字符", 1),
     ("status", "HTTP 503", 2),
     ("other-success-status", "HTTP 201", 2),
     ("broken-data", "无法解码", 2),
@@ -223,6 +225,9 @@ def test_failed_requests_leave_no_round(run_local, capsys, scenario, message, ex
     elif scenario == "overlong":
         config = SHORT
         relay.description = "图" * 31
+    elif scenario == "overlong-mixed":
+        config = SHORT
+        relay.description = "海报写着：" + "WEEKEND MARKET OPEN DAILY 123 " * 15
     elif scenario == "status":
         relay.generation_status = 503
     elif scenario == "other-success-status":
@@ -243,6 +248,14 @@ def test_failed_requests_leave_no_round(run_local, capsys, scenario, message, ex
     path = Path("runs") / load_config(config).exp_id / "poster_01"
     assert is_round_complete(path / "round_00")
     assert not (path / "round_01").exists()
+
+
+def test_short_description_accepts_mixed_text_within_budget(run_local):
+    run, relay, _ = run_local
+    relay.description = "海报写着：" + "A1" * 13 + "。"
+    assert run(config=SHORT) == 0
+    assert relay.calls[-1][1]["prompt"] == relay.description
+    assert run("--verify", config=SHORT) == 0
 
 
 def test_jpeg_original_and_url_generation_become_png(run_local):
@@ -266,6 +279,42 @@ def test_changed_recipe_or_origin_stops_before_new_requests(run_local):
     assert run(config=updated, rounds=2) == 1
     original.write_bytes(picture("purple"))
     assert run(rounds=2) == 1
+    assert len(relay.calls) == 2
+
+
+def test_transferred_experiment_checks_snapshot_before_resuming(run_local, capsys):
+    run, relay, _ = run_local
+    assert run() == 0
+    exp_id = load_config(BASELINE).exp_id
+    transferred = Path("transferred") / exp_id
+    copytree(Path("runs") / exp_id, transferred)
+    assert run("--runs-dir", "transferred", "--verify") == 0
+
+    changed = Path("changed.yaml")
+    changed.write_text(BASELINE.read_text().replace("120 至 180", "100 至 120"), encoding="utf-8")
+    assert run("--runs-dir", "transferred", "--verify", config=changed) == 1
+    assert run("--runs-dir", "transferred", config=changed, rounds=2) == 1
+    assert "实验参数已变化" in capsys.readouterr().err
+    assert len(relay.calls) == 2
+
+    (transferred / EXPERIMENT_CONFIG_FILE).unlink()
+    assert run("--runs-dir", "transferred", "--verify") == 1
+    assert run("--runs-dir", "transferred", rounds=2) == 1
+    assert f"请从原归档恢复 {EXPERIMENT_CONFIG_FILE}" in capsys.readouterr().err
+    assert not (transferred / EXPERIMENT_CONFIG_FILE).exists()
+    assert len(relay.calls) == 2
+
+
+def test_legacy_snapshot_is_migrated_when_resuming(run_local):
+    run, relay, _ = run_local
+    assert run() == 0
+    exp_id = load_config(BASELINE).exp_id
+    snapshot = Path("runs") / exp_id / EXPERIMENT_CONFIG_FILE
+    legacy_snapshot = Path("runs/.image_pipeline") / exp_id / "config.json"
+    snapshot.rename(legacy_snapshot)
+    assert run("--verify") == 0
+    assert run() == 0
+    assert snapshot.read_bytes() == legacy_snapshot.read_bytes()
     assert len(relay.calls) == 2
 
 

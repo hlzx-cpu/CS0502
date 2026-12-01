@@ -12,6 +12,8 @@ from uuid import uuid4
 from .config import ExperimentConfig, Sample
 from .relay_client import IMAGE_SIZE, MAX_TOKENS, TEMPERATURE, RelayClient, png_bytes
 
+SHORT_DESCRIPTION_LIMIT = 30
+EXPERIMENT_CONFIG_FILE = "experiment_config.json"
 METADATA_FIELDS = frozenset(
     {
         "exp_id", "sample_id", "category", "modality", "round",
@@ -33,13 +35,16 @@ def _valid_description(text: str, prompt_mode: str) -> bool:
     if not text.strip():
         return False
     if prompt_mode == "short":
-        han_count = sum(
+        count = sum(
+            not char.isspace() and not unicodedata.category(char).startswith("P")
+            for char in text
+        )
+        return count <= SHORT_DESCRIPTION_LIMIT and any(
             char == "〇" or unicodedata.name(char, "").startswith(
                 ("CJK UNIFIED IDEOGRAPH", "CJK COMPATIBILITY IDEOGRAPH")
             )
             for char in text
         )
-        return 1 <= han_count <= 30
     return True
 
 
@@ -115,6 +120,35 @@ def _check_metadata(path: Path, metadata: dict, config: ExperimentConfig, sample
             raise ValueError(f"{path}: {key} 与当前配置不一致，请核对归档来源和配置")
 
 
+def _experiment_parameters(config: ExperimentConfig) -> dict:
+    return {
+        "describer": config.describer,
+        "generator": config.generator,
+        "prompt_mode": config.prompt_mode,
+        "system_prompt": config.system_prompt,
+        "user_prompt": config.user_prompt,
+        "temperature": TEMPERATURE,
+        "max_tokens": MAX_TOKENS,
+        "image_size": IMAGE_SIZE,
+    }
+
+
+def _check_experiment_parameters(config: ExperimentConfig, runs_dir: Path) -> None:
+    exp_dir = runs_dir / config.exp_id
+    snapshots = (
+        exp_dir / EXPERIMENT_CONFIG_FILE,
+        runs_dir / ".image_pipeline" / config.exp_id / "config.json",
+    )
+    for path in snapshots:
+        if path.exists():
+            if json.loads(path.read_text(encoding="utf-8")) != _experiment_parameters(config):
+                raise ValueError(f"{path}: 实验参数已变化，请使用另一归档位置")
+            return
+
+    if any(path.name != "round_00" for path in exp_dir.glob("*/round_[0-9][0-9]")):
+        raise ValueError(f"{exp_dir}: 已有生成轮次，请从原归档恢复 {EXPERIMENT_CONFIG_FILE}")
+
+
 @contextmanager
 def _experiment_lock(config: ExperimentConfig, runs_dir: Path):
     state_dir = runs_dir / ".image_pipeline" / config.exp_id
@@ -125,25 +159,14 @@ def _experiment_lock(config: ExperimentConfig, runs_dir: Path):
         except BlockingIOError:
             raise ValueError(f"{config.exp_id}: 此归档位置已有进程在运行") from None
 
-        recipe = {
-            "describer": config.describer,
-            "generator": config.generator,
-            "prompt_mode": config.prompt_mode,
-            "system_prompt": config.system_prompt,
-            "user_prompt": config.user_prompt,
-            "temperature": TEMPERATURE,
-            "max_tokens": MAX_TOKENS,
-            "image_size": IMAGE_SIZE,
-        }
-        recipe_file = state_dir / "config.json"
-        if recipe_file.exists():
-            if json.loads(recipe_file.read_text(encoding="utf-8")) != recipe:
-                raise ValueError(f"{recipe_file}: 实验参数已变化，请使用另一归档位置")
-        else:
-            with TemporaryDirectory(dir=state_dir) as temporary:
-                staged = Path(temporary) / recipe_file.name
-                _write_json(staged, recipe)
-                staged.replace(recipe_file)
+        _check_experiment_parameters(config, runs_dir)
+        snapshot = runs_dir / config.exp_id / EXPERIMENT_CONFIG_FILE
+        if not snapshot.exists():
+            snapshot.parent.mkdir(parents=True, exist_ok=True)
+            with TemporaryDirectory(dir=snapshot.parent) as temporary:
+                staged = Path(temporary) / snapshot.name
+                _write_json(staged, _experiment_parameters(config))
+                staged.replace(snapshot)
         yield state_dir
 
 
@@ -171,7 +194,9 @@ def _archive_round(
             )
             describe_seconds = perf_counter() - started
             if not _valid_description(description, config.prompt_mode):
-                raise ValueError("简短描述必须包含 1–30 个汉字")
+                raise ValueError(
+                    f"简短描述须包含汉字且不超过 {SHORT_DESCRIPTION_LIMIT} 个字符（标点、空白除外）"
+                )
             started = perf_counter()
             relay.generate_image(description, config.generator, IMAGE_SIZE, staged / "image.png")
             generate_seconds = perf_counter() - started
@@ -250,6 +275,7 @@ def run_experiment(
 def verify_experiment(
     config: ExperimentConfig, samples: tuple[Sample, ...], limit: int, runs_dir: Path
 ) -> None:
+    _check_experiment_parameters(config, runs_dir)
     exp_dir = runs_dir / config.exp_id
     for sample in samples:
         sample_dir = exp_dir / sample.sample_id
