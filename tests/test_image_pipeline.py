@@ -35,6 +35,7 @@ class FakeRelay:
     def __init__(self):
         self.calls = []
         self.authorization_headers = []
+        self.request_hosts = []
         self.description = "红底上有一张海报。"
         self.images = [picture("green"), picture("blue")]
         self.response_kind = "base64"
@@ -50,6 +51,7 @@ class FakeRelay:
     def __call__(self, request):
         data = json.loads(request.content)
         self.calls.append((request.url.path, data))
+        self.request_hosts.append(request.url.host)
         self.authorization_headers.append(request.headers.get("authorization"))
         if request.url.path.endswith("/chat/completions"):
             return httpx2.Response(
@@ -115,9 +117,28 @@ def test_current_config_matrix_and_pairing():
         assert short.samples == contrast.samples
 
 
+def test_separate_3b_credentials_stay_with_3b(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text(
+        "RELAY_BASE_URL=https://common.example/v1\nRELAY_API_KEY=mock-common\n"
+        "RELAY_3B_DESCRIBER_BASE_URL=https://sonnet.example/v1\n"
+        "RELAY_3B_DESCRIBER_API_KEY=mock-sonnet\n"
+        "RELAY_3B_GENERATOR_BASE_URL=https://flux.example/v1\n",
+        encoding="utf-8",
+    )
+    assert load_relay_settings(env, "exp3a_vlm_terra").generator_api_key == "mock-common"
+    with pytest.raises(ValueError, match="RELAY_3B_GENERATOR_API_KEY"):
+        load_relay_settings(env, "exp3b_t2i_flux")
+    with env.open("a", encoding="utf-8") as stream:
+        stream.write("RELAY_3B_GENERATOR_API_KEY=mock-flux\n")
+    scoped = load_relay_settings(env, "exp3b_t2i_flux")
+    assert (scoped.base_url, scoped.describer_api_key) == ("https://sonnet.example/v1", "mock-sonnet")
+    assert (scoped.generator_base_url, scoped.generator_api_key) == ("https://flux.example/v1", "mock-flux")
+
+
 def test_invalid_config_and_missing_key(tmp_path):
     config = tmp_path / "invalid.yaml"
-    config.write_text(BASELINE.read_text().replace("rounds: 5", "rounds: true"), encoding="utf-8")
+    config.write_text(BASELINE.read_text(encoding="utf-8").replace("rounds: 5", "rounds: true"), encoding="utf-8")
     with pytest.raises(ValueError, match="rounds"):
         load_config(config)
     with pytest.raises(ValueError, match="RELAY_BASE_URL"):
@@ -133,6 +154,33 @@ def test_split_relay_keys_are_sent_to_their_own_routes(run_local):
         )
     assert run() == 0
     assert relay.authorization_headers == ["Bearer test-describer-key", "Bearer test-generator-key"]
+
+
+def test_3a_with_two_gateways(run_local):
+    run, relay, _ = run_local
+    Path(".env").write_text(
+        "RELAY_DESCRIBER_BASE_URL=https://reader.example/v1\n"
+        "RELAY_GENERATOR_BASE_URL=https://artist.example/v1\n"
+        "RELAY_DESCRIBER_API_KEY=mock-reader\n"
+        "RELAY_GENERATOR_API_KEY=mock-artist\n", encoding="utf-8",
+    )
+    assert run(config=CONFIGS / "exp3a_vlm_terra.yaml") == 0
+    assert relay.request_hosts == ["reader.example", "artist.example"]
+    assert relay.authorization_headers == ["Bearer mock-reader", "Bearer mock-artist"]
+    describe, generate = relay.calls
+    assert describe[0] == "/v1/chat/completions" and describe[1]["model"] == "gpt-6.1-terra"
+    assert describe[1]["messages"][1]["content"][1]["type"] == "image_url"
+    assert generate == ("/v1/images/generations", {
+        "model": "gpt-image-2.6-sunburst", "prompt": relay.description, "n": 1, "size": "1024x1024",
+    })
+
+
+def test_shared_token_is_not_forwarded_to_second_gateway(run_local):
+    run, relay, _ = run_local
+    with Path(".env").open("a", encoding="utf-8") as env_file:
+        env_file.write("RELAY_GENERATOR_BASE_URL=https://artist.example/v1\nRELAY_DESCRIBER_API_KEY=mock-reader\n")
+    assert run() == 1
+    assert not relay.calls
 
 
 def test_missing_generation_key_stops_before_requests(run_local, capsys):
@@ -153,7 +201,7 @@ def test_round_archive_previous_image_and_resume(run_local):
     path = Path("runs/exp1_baseline/poster_01")
     assert sorted(x.name for x in (path / "round_00").iterdir()) == ["image.png", "metadata.json"]
     assert (path / "round_00/image.png").read_bytes() == photo.read_bytes()
-    original = json.loads((path / "round_00/metadata.json").read_text())
+    original = json.loads((path / "round_00/metadata.json").read_text(encoding="utf-8"))
     assert original.keys() == METADATA_FIELDS == EXPECTED_FIELDS
     assert all(original[key] is None for key in ("describer", "generator", "description"))
 
@@ -164,7 +212,7 @@ def test_round_archive_previous_image_and_resume(run_local):
     assert relay.authorization_headers == ["Bearer test-only-key"] * 4
     for i in (1, 2):
         folder = path / f"round_{i:02d}"
-        metadata = json.loads((folder / "metadata.json").read_text())
+        metadata = json.loads((folder / "metadata.json").read_text(encoding="utf-8"))
         assert metadata.keys() == EXPECTED_FIELDS
         assert metadata["round"] == i
         assert metadata["created_at"].endswith("+08:00")
@@ -175,7 +223,7 @@ def test_round_archive_previous_image_and_resume(run_local):
             path / f"round_{i - 1:02d}/image.png"
         ).read_bytes()
         generated = relay.calls[(i - 1) * 2 + 1][1]
-        assert generated["prompt"] == metadata["description"] == (folder / "description.txt").read_text()
+        assert generated["prompt"] == metadata["description"] == (folder / "description.txt").read_text(encoding="utf-8")
         assert generated["size"] == "1024x1024" and generated["n"] == 1
         assert is_round_complete(folder)
     assert run(rounds=2) == 0
@@ -242,7 +290,7 @@ def test_failed_requests_leave_no_round(run_local, capsys, scenario, message, ex
 
     assert run(config=config) == 1
     error = capsys.readouterr().err
-    assert message in error and "poster_01/round_01" in error
+    assert message in error and str(Path("poster_01") / "round_01") in error
     assert "test-only-key" not in error
     assert len(relay.calls) == expected_calls
     path = Path("runs") / load_config(config).exp_id / "poster_01"
@@ -275,7 +323,7 @@ def test_changed_recipe_or_origin_stops_before_new_requests(run_local):
     run, relay, original = run_local
     assert run() == 0
     updated = Path("changed.yaml")
-    updated.write_text(BASELINE.read_text().replace("120 至 180", "100 至 120"), encoding="utf-8")
+    updated.write_text(BASELINE.read_text(encoding="utf-8").replace("120 至 180", "100 至 120"), encoding="utf-8")
     assert run(config=updated, rounds=2) == 1
     original.write_bytes(picture("purple"))
     assert run(rounds=2) == 1
@@ -291,7 +339,7 @@ def test_transferred_experiment_checks_snapshot_before_resuming(run_local, capsy
     assert run("--runs-dir", "transferred", "--verify") == 0
 
     changed = Path("changed.yaml")
-    changed.write_text(BASELINE.read_text().replace("120 至 180", "100 至 120"), encoding="utf-8")
+    changed.write_text(BASELINE.read_text(encoding="utf-8").replace("120 至 180", "100 至 120"), encoding="utf-8")
     assert run("--runs-dir", "transferred", "--verify", config=changed) == 1
     assert run("--runs-dir", "transferred", config=changed, rounds=2) == 1
     assert "实验参数已变化" in capsys.readouterr().err

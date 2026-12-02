@@ -53,8 +53,9 @@ class RelayClient:
             max_retries=0,
         )
         self.generator = self.describer
-        if settings.generator_api_key != settings.describer_api_key:
-            self.generator = self.describer.with_options(api_key=settings.generator_api_key)
+        generator_url = settings.generator_base_url or settings.base_url
+        if (generator_url, settings.generator_api_key) != (settings.base_url, settings.describer_api_key):
+            self.generator = self.describer.with_options(base_url=generator_url, api_key=settings.generator_api_key)
 
     def close(self) -> None:
         # 两个 SDK 客户端复用同一 HTTP 连接池。

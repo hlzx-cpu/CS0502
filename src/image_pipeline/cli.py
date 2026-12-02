@@ -30,7 +30,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.verify:
             verify_experiment(config, samples, limit, args.runs_dir)
         else:
-            relay = RelayClient(load_relay_settings(Path(".env")))
+            relay = RelayClient(load_relay_settings(Path(".env"), config.exp_id))
             try:
                 run_experiment(config, samples, limit, args.assets_dir, args.runs_dir, relay)
             finally:

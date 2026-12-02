@@ -1,6 +1,7 @@
-import fcntl
+import errno
 import json
 import math
+import os
 import unicodedata
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -8,6 +9,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 from uuid import uuid4
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 from .config import ExperimentConfig, Sample
 from .relay_client import IMAGE_SIZE, MAX_TOKENS, TEMPERATURE, RelayClient, png_bytes
@@ -155,8 +161,14 @@ def _experiment_lock(config: ExperimentConfig, runs_dir: Path):
     state_dir.mkdir(parents=True, exist_ok=True)
     with (state_dir / "run.lock").open("a") as lock:
         try:
-            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+            if os.name == "nt":
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            if error.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                raise
             raise ValueError(f"{config.exp_id}: 此归档位置已有进程在运行") from None
 
         _check_experiment_parameters(config, runs_dir)

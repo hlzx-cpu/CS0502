@@ -115,3 +115,39 @@
 1. `uv run pytest tests/test_video_pipeline.py` 全部单元测试通过。
 2. 完成 `runs/exp3a_vlm_terra/`（40 轮）、`runs/exp3b_t2i_flux/`（40 轮）与 `runs/exp4_video/`（12 轮）的完整性核验并同步至交大云盘 `runs/`。
 3. 导出不少于 40 条具体失真记录的 `outputs/tables/error_attribution.csv`，确认列名与枚举值无拼写偏差，提交至代码仓库供角色三绘图使用。
+
+## 7. 角色 2 入口与断点恢复
+
+图片单轮联调可用组 1 的图片 CLI。正式图片批次使用下列独立入口。运行前把组 1 的 `experiment_config.json` 和配对样本原图同步到 `runs/exp1_baseline/`。入口检查实际归档的提示词和第 0 轮 SHA-256。
+
+```sh
+uv run --locked --group video python -m src.video_pipeline.image_contrast_runner --config configs/exp3a_vlm_terra.yaml --sample poster_01 --max-rounds 1 --runs-dir outputs/pilot/runs
+uv run --locked --group video python -m src.video_pipeline.image_contrast_runner --config configs/exp3a_vlm_terra.yaml --sample poster_01 --max-rounds 1 --runs-dir outputs/pilot/runs --verify
+```
+
+将原始动作片放进 `raw_assets/videos/` 后，用 FFmpeg 和 FFprobe 预处理。`--start` 指原片中动作开始前的取段时间。把可执行文件加入 `PATH`，或分别用 `--ffmpeg` 和 `--ffprobe` 指定路径。
+
+```sh
+uv run --locked --group video python -m src.video_pipeline.prepare_videos --sample action_01_wave
+uv run --locked --group video python -m src.video_pipeline.video_runner --relay-config .env.video-relay.yaml --sample action_01_wave --max-rounds 1 --runs-dir outputs/pilot/runs
+uv run --locked --group video python -m src.video_pipeline.video_runner --sample action_01_wave --max-rounds 1 --runs-dir outputs/pilot/runs --verify
+```
+
+视频接口配置按项目中转站文档填写到本机 `.env.video-relay.yaml`。`describe`、`submit` 和 `poll` 都填写 `method`、`path`。描述和提交还要填写 `body`，并分别指定 `description_field` 和 `task_id_field`。轮询填写 `status_field`、`download_url_field` 以及 `pending`、`success`、`failure` 的状态列表。用点号访问响应字段和数组下标，例如 `data.0.id`。路径和请求体可用下表中的占位符。若认证格式不同，按文档填写对应接口的 `auth_header`、`auth_prefix`。
+
+| 接口节 | 占位符 |
+| --- | --- |
+| `describe` | `{{model}}`、`{{system_prompt}}`、`{{user_prompt}}`、`{{thinking_level}}`、`{{video_base64}}`、`{{video_data_url}}` |
+| `submit` | `{{model}}`、`{{description}}` |
+| `poll` | `{{task_id}}` |
+
+视频令牌在本机 `.env` 使用 `VIDEO_RELAY_DESCRIBER_API_KEY` 和 `VIDEO_RELAY_GENERATOR_API_KEY`。相同令牌可以填写 `VIDEO_RELAY_API_KEY`。视频接口根地址可通过 `VIDEO_RELAY_BASE_URL` 单独指定。接口配置会写入快照，请将所有密钥留在 `.env`。
+
+失败记录写入归档根目录下的 `.role2/<exp_id>/failures.jsonl`。查到已受理的视频任务后，可对指定样本用 `--recover-task ROUND TASK_ID` 继续轮询。已保存任务 ID 的轮次恢复时会直接查状态。确认未受理时，可对指定样本使用 `--confirmed-unsent-round ROUND`。中转站确认已有视频任务终止后，可用 `--confirmed-failed-round ROUND` 重新提交该轮。
+
+归因入口默认生成 `outputs/attribution/review.md` 和 `review.html`，同一行显示上一轮媒体、本轮描述和本轮媒体。把人工核对好的七字段标注 CSV 传给 `--annotations`，入口会核对轮次证据并导出正式归因表。
+
+```sh
+uv run --locked --group video python -m src.video_pipeline.attribution_exporter
+uv run --locked --group video python -m src.video_pipeline.attribution_exporter --annotations outputs/attribution/annotations.csv
+```
