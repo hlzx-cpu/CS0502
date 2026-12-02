@@ -117,6 +117,20 @@ def test_current_config_matrix_and_pairing():
         assert short.samples == contrast.samples
 
 
+def test_openrouter_flux_pilot(run_local):
+    run, relay, _ = run_local
+    with Path(".env").open("a", encoding="utf-8") as stream:
+        stream.write("RELAY_3B_DESCRIBER_BASE_URL=https://reader.example/v1\n"
+                     "RELAY_3B_DESCRIBER_API_KEY=mock-reader\n"
+                     "RELAY_3B_GENERATOR_BASE_URL=https://openrouter.ai/api/v1\n"
+                     "RELAY_3B_GENERATOR_API_KEY=mock-flux\n")
+    assert run(config=CONFIGS / "exp3b_t2i_flux.yaml") == 0
+    assert relay.calls[-1] == ("/api/v1/images", {
+        "model": "black-forest-labs/flux.2-pro", "prompt": relay.description, "aspect_ratio": "1:1",
+    })
+    assert relay.authorization_headers == ["Bearer mock-reader", "Bearer mock-flux"]
+
+
 def test_separate_3b_credentials_stay_with_3b(tmp_path):
     env = tmp_path / ".env"
     env.write_text(

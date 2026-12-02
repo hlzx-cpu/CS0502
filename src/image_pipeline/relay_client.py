@@ -5,9 +5,11 @@ from pathlib import Path
 
 import httpx
 from openai import APIError, APIStatusError, APITimeoutError, OpenAI
+from openai.types import ImagesResponse
 from PIL import Image, UnidentifiedImageError
 
 from .config import RelaySettings
+from src.image_request import generation_request
 
 TIMEOUT = 120.0
 TEMPERATURE = 0.2
@@ -91,12 +93,14 @@ class RelayClient:
 
     def generate_image(self, prompt: str, model: str, size: str, output_path: Path) -> None:
         try:
-            response = self.generator.images.with_raw_response.generate(
-                model=model, prompt=prompt, size=size, n=1
-            )
-            if response.status_code != 200:
-                raise RelayError(f"图像生成 {model} 返回 HTTP {response.status_code}")
-            payload = response.parse().data[0]
+            path, body = generation_request(str(self.generator.base_url), model, prompt, size)
+            if path == "/images":
+                payload = self.generator.post(path, body=body, cast_to=ImagesResponse).data[0]
+            else:
+                response = self.generator.images.with_raw_response.generate(**body)
+                if response.status_code != 200:
+                    raise RelayError(f"图像生成 {model} 返回 HTTP {response.status_code}")
+                payload = response.parse().data[0]
             if payload.b64_json:
                 raw = b64decode(payload.b64_json, validate=True)
             elif payload.url:

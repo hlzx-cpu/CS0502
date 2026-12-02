@@ -6,6 +6,7 @@ from pathlib import Path
 from time import perf_counter
 
 from PIL import Image, UnidentifiedImageError
+from src.image_request import generation_request
 
 from .archive import (
     check_snapshot, ensure_original, experiment_lock, hash_media, load_experiment, load_yaml,
@@ -107,9 +108,9 @@ class ImageRelay(RelayHTTP):
 
     def generate(self, experiment, description):
         stage = "image_generate"
-        response = self.request(stage, "POST", "/images/generations", "generator", {
-            "model": experiment.generator, "prompt": description, "size": SIZE, "n": 1,
-        })
+        url = self.settings.generator_base_url or self.settings.base_url
+        path, body = generation_request(url, experiment.generator, description, SIZE)
+        response = self.request(stage, "POST", path, "generator", body)
         try:
             result = json_payload(response, stage)["data"][0]
             if result.get("b64_json"):
