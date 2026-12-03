@@ -229,6 +229,37 @@ def check_snapshot(directory: Path, expected: dict, create: bool = False) -> Non
         write_json(snapshot, expected)
 
 
+def check_relay_snapshot(directory: Path, recipe: dict, sites: dict | None = None) -> None:
+    """传入当前站点表示即将运行；离线校验仅检查存档自身。"""
+    path = directory / SNAPSHOT
+    exists = path.exists()
+    stored = read_json(path) if exists else {}
+    saved_sites_present = "relay_sites" in stored
+    if saved_sites_present:
+        saved = stored.pop("relay_sites")
+        if (not isinstance(saved, dict) or saved.keys() != {"describer", "generator"}
+                or not all(isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v) for v in saved.values())):
+            raise ValueError(f"{path}: 中转站标识格式无效")
+        if sites is not None and saved != sites:
+            raise ValueError(f"{path}: 中转站已改变，请使用新的归档目录")
+    if exists and stored != recipe:
+        raise ValueError(f"{path}: 配置与归档快照不一致")
+    if sites is None:
+        if not exists:
+            raise ValueError(f"{path}: 缺少实验配置快照")
+        return
+    if saved_sites_present:
+        return
+    state = directory.parent / ".role2" / directory.name
+    if (any(p.name != "round_00" for p in directory.glob("*/round_*"))
+            or any(state.rglob("*pending.json"))):
+        raise ValueError(f"{path}: 旧归档缺少中转站标识，请使用新的归档目录")
+    if not exists and any(directory.glob("*/round_*")):
+        raise ValueError(f"{path}: 缺少实验配置快照，请恢复快照或使用新的归档目录")
+    directory.mkdir(parents=True, exist_ok=True)
+    write_json(path, {**recipe, "relay_sites": sites})
+
+
 @contextmanager
 def experiment_lock(root: Path, exp_id: str):
     state = root / ".role2" / exp_id

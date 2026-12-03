@@ -1,5 +1,7 @@
 import json
 from base64 import b64decode, b64encode
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from io import BytesIO
 from pathlib import Path
 from shutil import copytree
@@ -10,6 +12,7 @@ import pytest
 from openai import DefaultHttpxClient, OpenAI
 from PIL import Image
 
+from src.video_pipeline import image_contrast_runner as contrast
 from src.image_pipeline import cli, relay_client
 from src.image_pipeline.config import load_config, load_relay_settings
 from src.image_pipeline.relay_client import image_data_url
@@ -41,12 +44,13 @@ class FakeRelay:
         self.response_kind = "base64"
         self.generation_status = 200
         self.download_status = 200
+        self.download_headers = {}
 
     def get_media(self, request):
         assert request.url.host == "media.example"
         assert "authorization" not in request.headers
         self.calls.append(("GET", None))
-        return httpx.Response(self.download_status, content=self.images[0])
+        return httpx.Response(self.download_status, content=self.images[0], headers=self.download_headers)
 
     def __call__(self, request):
         data = json.loads(request.content)
@@ -100,6 +104,31 @@ def run_local(tmp_path, monkeypatch):
     return run, relay, photo
 
 
+@pytest.fixture
+def contrast_case(run_local, monkeypatch):
+    run, gateway, photo = run_local
+    # 用组 1 的模拟 CLI 创建真实格式的配对归档。
+    assert run() == 0
+    gateway.calls.clear()
+    gateway.authorization_headers.clear()
+    gateway.request_hosts.clear()
+    init = contrast.ImageRelay.__init__
+
+    def handle(request):
+        if request.method == "GET":
+            return gateway.get_media(request)
+        result = gateway(request)
+        return httpx.Response(result.status_code, content=result.content, headers={"x-request-id": "generation-42"})
+
+    monkeypatch.setattr(contrast.ImageRelay, "__init__", lambda self, settings: init(self, settings, httpx.MockTransport(handle)))
+
+    def invoke(entry=cli.main, group="exp3a_vlm_terra", rounds=1, extra=()):
+        return entry(["--config", str(CONFIGS / f"{group}.yaml"), "--baseline-config", str(BASELINE),
+                      "--sample", "poster_01", "--max-rounds", str(rounds), *extra])
+
+    return invoke, gateway
+
+
 def test_current_config_matrix_and_pairing():
     baseline = load_config(BASELINE)
     short = load_config(SHORT)
@@ -117,14 +146,14 @@ def test_current_config_matrix_and_pairing():
         assert short.samples == contrast.samples
 
 
-def test_openrouter_flux_pilot(run_local):
-    run, relay, _ = run_local
+def test_openrouter_flux_pilot(contrast_case):
+    run, relay = contrast_case
     with Path(".env").open("a", encoding="utf-8") as stream:
         stream.write("RELAY_3B_DESCRIBER_BASE_URL=https://reader.example/v1\n"
                      "RELAY_3B_DESCRIBER_API_KEY=mock-reader\n"
                      "RELAY_3B_GENERATOR_BASE_URL=https://openrouter.ai/api/v1\n"
                      "RELAY_3B_GENERATOR_API_KEY=mock-flux\n")
-    assert run(config=CONFIGS / "exp3b_t2i_flux.yaml") == 0
+    assert run(group="exp3b_t2i_flux") == 0
     assert relay.calls[-1] == ("/api/v1/images", {
         "model": "black-forest-labs/flux.2-pro", "prompt": relay.description, "aspect_ratio": "1:1",
     })
@@ -170,15 +199,15 @@ def test_split_relay_keys_are_sent_to_their_own_routes(run_local):
     assert relay.authorization_headers == ["Bearer test-describer-key", "Bearer test-generator-key"]
 
 
-def test_3a_with_two_gateways(run_local):
-    run, relay, _ = run_local
+def test_3a_with_two_gateways(contrast_case):
+    run, relay = contrast_case
     Path(".env").write_text(
         "RELAY_DESCRIBER_BASE_URL=https://reader.example/v1\n"
         "RELAY_GENERATOR_BASE_URL=https://artist.example/v1\n"
         "RELAY_DESCRIBER_API_KEY=mock-reader\n"
         "RELAY_GENERATOR_API_KEY=mock-artist\n", encoding="utf-8",
     )
-    assert run(config=CONFIGS / "exp3a_vlm_terra.yaml") == 0
+    assert run(group="exp3a_vlm_terra") == 0
     assert relay.request_hosts == ["reader.example", "artist.example"]
     assert relay.authorization_headers == ["Bearer mock-reader", "Bearer mock-artist"]
     describe, generate = relay.calls
@@ -393,3 +422,99 @@ def test_mock_full_matrix(tmp_path, run_local, config, expected):
     assert len(relay.calls) == expected * 5 * 2
     assert cli.main([*command, "--verify"]) == 0
     assert len(relay.calls) == expected * 5 * 2
+
+def test_contrast_entries_share_lock_and_skip_completed_round(contrast_case, monkeypatch):
+    run, gateway = contrast_case
+    entered, release = Event(), Event()
+    generate = contrast.ImageRelay.generate
+
+    # 在生图阶段停住第一个入口，再从另一个入口进入同一轮。
+    def blocked_generate(self, experiment, description):
+        entered.set()
+        assert release.wait(5)
+        return generate(self, experiment, description)
+
+    monkeypatch.setattr(contrast.ImageRelay, "generate", blocked_generate)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        first = pool.submit(run, contrast.main)
+        try:
+            assert entered.wait(5)
+            assert run(cli.main) == 1
+        finally:
+            release.set()
+        assert first.result() == 0
+    assert run(cli.main) == 0
+    assert [path for path, _ in gateway.calls] == ["/v1/chat/completions", "/v1/images/generations"]
+
+
+def test_contrast_pending_blocks_other_entry(contrast_case, monkeypatch):
+    run, gateway = contrast_case
+    original = FakeRelay.__call__
+
+    def timeout(self, request):
+        result = original(self, request)
+        if request.url.path.endswith("/generations"):
+            raise httpx.ReadTimeout("mock timeout")
+        return result
+
+    monkeypatch.setattr(FakeRelay, "__call__", timeout)
+    assert run(contrast.main) == 1
+    assert Path("runs/.role2/exp3a_vlm_terra/poster_01/round_01/pending.json").exists()
+    assert run(cli.main) == 1
+    assert len(gateway.calls) == 2
+
+
+@pytest.mark.parametrize("status,download_id", [(404, "download-17"), (200, "download-17"), (404, None)])
+def test_image_download_failure_tracks_both_requests(contrast_case, status, download_id):
+    run, gateway = contrast_case
+    gateway.response_kind = "url"
+    gateway.download_status = status
+    gateway.images = [b"corrupt"]
+    if download_id:
+        gateway.download_headers = {"x-request-id": download_id}
+    assert run(contrast.main) == 1
+    record = json.loads(Path("runs/.role2/exp3a_vlm_terra/failures.jsonl").read_text(encoding="utf-8"))
+    assert record["stage"] == ("image_decode" if status == 200 else "image_download")
+    assert record["http_status"] == status
+    assert record["request_id"] == record["download_request_id"] == download_id
+    assert record["generation_request_id"] == "generation-42"
+    assert run(cli.main) == 1
+    assert len(gateway.calls) == 3
+
+
+@pytest.mark.parametrize("group", ["exp3a_vlm_terra", "exp3b_t2i_flux"])
+def test_contrast_station_identity_and_offline_verify(contrast_case, group):
+    run, gateway = contrast_case
+    assert run(group=group) == 0
+    env = Path(".env")
+    env.write_text("RELAY_BASE_URL=https://RELAY.example:443/v1/\nRELAY_API_KEY=rotated\n", encoding="utf-8")
+    assert run(group=group, rounds=2) == 0
+    snapshot = Path("runs") / group / "experiment_config.json"
+    recipe = json.loads(snapshot.read_text(encoding="utf-8"))
+    ids = recipe.pop("relay_sites")
+    assert set(ids) == {"describer", "generator"} and all(len(v) == 64 for v in ids.values())
+    for stage in ("DESCRIBER", "GENERATOR"):
+        env.write_text("RELAY_BASE_URL=https://relay.example/v1\n"
+                       "RELAY_DESCRIBER_API_KEY=one\nRELAY_GENERATOR_API_KEY=two\n"
+                       f"RELAY_{stage}_BASE_URL=https://other.example/v1\n", encoding="utf-8")
+        assert run(group=group, rounds=3) == 1
+        assert len(gateway.calls) == 4
+    env.unlink()
+    assert run(group=group, rounds=2, extra=["--verify"]) == 0
+    snapshot.write_text(json.dumps(recipe), encoding="utf-8")
+    assert run(group=group, rounds=2, extra=["--verify"]) == 0
+    env.write_text("RELAY_BASE_URL=https://relay.example/v1\nRELAY_API_KEY=one\n", encoding="utf-8")
+    assert run(group=group, rounds=3) == 1
+    assert len(gateway.calls) == 4
+
+def test_legacy_pending_refuses_site_adoption(contrast_case):
+    run, gateway = contrast_case
+    gateway.generation_status = 503
+    assert run(contrast.main) == 1
+    path = Path("runs/exp3a_vlm_terra/experiment_config.json")
+    recipe = json.loads(path.read_text(encoding="utf-8"))
+    del recipe["relay_sites"]
+    path.write_text(json.dumps(recipe), encoding="utf-8")
+    assert run(cli.main, extra=["--confirmed-unsent-round", "1"]) == 1
+    assert json.loads(path.read_text(encoding="utf-8")) == recipe
+    assert len(gateway.calls) == 2

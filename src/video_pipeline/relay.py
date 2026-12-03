@@ -2,6 +2,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
+from hashlib import sha256
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -21,6 +22,13 @@ class RelaySettings:
     generator_key: str = field(repr=False)
     generator_base_url: str | None = None
 
+    def site_ids(self) -> dict[str, str]:
+        urls = {"describer": self.base_url, "generator": self.generator_base_url or self.base_url}
+        return {
+            role: sha256(str(httpx.URL(url)).rstrip("/").encode("utf-8")).hexdigest()
+            for role, url in urls.items()
+        }
+
 
 def load_settings(path: Path, video: bool = False, exp_id: str = "") -> RelaySettings:
     describer, generator = read_endpoints(path, video=video, exp_id=exp_id, allow_remote_http=False)
@@ -32,6 +40,7 @@ class RelayError(RuntimeError):
         self.stage = stage
         self.status = response.status_code if response is not None else None
         self.request_id = request_id(response)
+        self.generation_request_id = self.request_id if stage == "image_generate" else None
         self.terminal = terminal
         super().__init__(reason)
 
@@ -110,5 +119,8 @@ def record_failure(path: Path, exp_id: str, sample_id: str, number: int,
         "task_id": (state or {}).get("task_id"),
         "reason": str(error), "created_at": datetime.now(SHANGHAI).isoformat(timespec="seconds"),
     }
+    if error.stage in {"image_generate", "image_download", "image_decode"}:
+        row["generation_request_id"] = error.generation_request_id
+        row["download_request_id"] = error.request_id if error.stage in {"image_download", "image_decode"} else None
     with path.open("a", encoding="utf-8") as stream:
         stream.write(json.dumps(row, ensure_ascii=False) + "\n")

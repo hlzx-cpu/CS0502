@@ -1,6 +1,7 @@
 import csv
 import json
 from base64 import b64decode, b64encode
+from dataclasses import replace
 from io import BytesIO
 from pathlib import Path
 
@@ -98,8 +99,8 @@ def video_case(tmp_path, clip):
     runs = tmp_path / "runs"
     gateway = MockVideoGateway(clip)
 
-    def run(max_seconds=0.2, limit=1, **recovery):
-        with video_runner.VideoRelay(SETTINGS, video_runner.load_profile(profile), httpx.MockTransport(gateway)) as relay:
+    def run(max_seconds=0.2, limit=1, endpoints=SETTINGS, **recovery):
+        with video_runner.VideoRelay(endpoints, video_runner.load_profile(profile), httpx.MockTransport(gateway)) as relay:
             video_runner.run(settings, settings.samples[:1], limit, clip.parent, runs, relay,
                              max_seconds=max_seconds, interval=0.01, **recovery)
 
@@ -306,3 +307,20 @@ def test_attribution_review_and_validation(video_case, tmp_path):
     save_annotation(number=3)
     with pytest.raises(ValueError, match="找不到"):
         attribution.validate_csv(annotations, rows, minimum=1)
+
+@pytest.mark.parametrize("changed", ["base_url", "generator_base_url"])
+def test_video_resume_binds_task_to_sites(video_case, changed):
+    run, runs, gateway = video_case
+    gateway.forced_status = "queued"
+    with pytest.raises(ValueError, match="轮询超时"):
+        run(max_seconds=0.04)
+    calls = list(gateway.calls)
+    with pytest.raises(ValueError, match="新的归档目录"):
+        run(endpoints=replace(SETTINGS, **{changed: "https://other.example/v1"}))
+    assert gateway.calls == calls
+    gateway.forced_status = "ready"
+    run()
+    assert gateway.calls.count("/v1/mock/generate") == 1
+    recipe = read_json(runs / "exp4_video/experiment_config.json")
+    assert recipe["relay_protocol"] == PROFILE
+    assert set(recipe["relay_sites"]) == {"describer", "generator"}

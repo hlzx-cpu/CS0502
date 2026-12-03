@@ -15,10 +15,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--assets-dir", type=Path, default=Path("assets/images"), help="原始图像根目录")
     parser.add_argument("--runs-dir", type=Path, default=Path("runs"), help="逐轮归档根目录")
     parser.add_argument("--verify", action="store_true", help="离线校验归档")
-    args = parser.parse_args(argv)
+    args, extra = parser.parse_known_args(argv)
 
     try:
         config = load_config(args.config)
+        if config.exp_id in {"exp3a_vlm_terra", "exp3b_t2i_flux"}:
+            from src.video_pipeline.image_contrast_runner import main as contrast_main
+            return contrast_main(argv)
+        if extra:
+            parser.error("无法识别的参数 " + " ".join(extra))
         samples = tuple(sample for sample in config.samples if sample.sample_id == args.sample)
         if args.sample and not samples:
             parser.error(f"配置中找不到样本 {args.sample}")

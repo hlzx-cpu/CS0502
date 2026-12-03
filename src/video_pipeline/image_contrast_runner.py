@@ -1,4 +1,5 @@
 import argparse
+import sys
 from base64 import b64decode, b64encode
 from binascii import Error as Base64Error
 from io import BytesIO
@@ -9,11 +10,11 @@ from PIL import Image, UnidentifiedImageError
 from src.image_request import generation_request
 
 from .archive import (
-    check_snapshot, ensure_original, experiment_lock, hash_media, load_experiment, load_yaml,
+    check_relay_snapshot, check_snapshot, ensure_original, experiment_lock, hash_media, load_experiment, load_yaml,
     new_round_state, publish_round, read_json, read_round, round_fields, round_path,
     snapshot_for, verify, write_json,
 )
-from .relay import RelayError, RelayHTTP, json_payload, load_settings, record_failure
+from .relay import RelayError, RelayHTTP, json_payload, load_settings, record_failure, request_id
 
 TEMPERATURE = 0.2
 MAX_TOKENS = 600
@@ -111,6 +112,7 @@ class ImageRelay(RelayHTTP):
         url = self.settings.generator_base_url or self.settings.base_url
         path, body = generation_request(url, experiment.generator, description, SIZE)
         response = self.request(stage, "POST", path, "generator", body)
+        generation_id = request_id(response)
         try:
             result = json_payload(response, stage)["data"][0]
             if result.get("b64_json"):
@@ -123,14 +125,19 @@ class ImageRelay(RelayHTTP):
             else:
                 raise ValueError
             return image_bytes(raw)
+        except RelayError as error:
+            error.generation_request_id = generation_id
+            raise
         except (AttributeError, Base64Error, IndexError, KeyError, TypeError, ValueError):
-            raise RelayError(stage, "生成响应缺少可解码图片", response) from None
+            error = RelayError(stage, "生成响应缺少可解码图片", response)
+            error.generation_request_id = generation_id
+            raise error from None
 
 
 def run(experiment, samples, limit, assets, root, relay, confirmed_unsent=None):
     recipe = snapshot_for(experiment, temperature=TEMPERATURE, max_tokens=MAX_TOKENS, image_size=SIZE)
     with experiment_lock(root, experiment.exp_id) as state:
-        check_snapshot(root / experiment.exp_id, recipe, create=True)
+        check_relay_snapshot(root / experiment.exp_id, recipe, relay.settings.site_ids())
         for sample in samples:
             ensure_original(root, experiment, sample, assets, validate_image)
             for number in range(1, limit + 1):
@@ -202,7 +209,7 @@ def main(argv=None):
         ):
             parser.error("确认重发须指定单个样本和有效轮次")
         if args.verify:
-            check_snapshot(args.runs_dir / experiment.exp_id,
+            check_relay_snapshot(args.runs_dir / experiment.exp_id,
                            snapshot_for(experiment, temperature=TEMPERATURE, max_tokens=MAX_TOKENS, image_size=SIZE))
             for sample in samples:
                 a = round_path(args.runs_dir, experiment.exp_id, sample.sample_id, 0) / "image.png"
@@ -215,7 +222,8 @@ def main(argv=None):
             with ImageRelay(load_settings(args.env_file, exp_id=experiment.exp_id)) as relay:
                 run(experiment, samples, limit, args.assets_dir, args.runs_dir, relay, args.confirmed_unsent_round)
     except (OSError, ValueError) as error:
-        parser.exit(1, f"错误：{error}\n")
+        print(f"错误：{error}", file=sys.stderr)
+        return 1
     return 0
 
 

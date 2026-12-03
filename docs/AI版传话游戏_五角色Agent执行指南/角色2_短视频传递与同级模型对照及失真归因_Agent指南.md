@@ -118,11 +118,15 @@
 
 ## 7. 角色 2 入口与断点恢复
 
-图片单轮联调可用组 1 的图片 CLI。正式图片批次使用下列独立入口。运行前把组 1 的 `experiment_config.json` 和配对样本原图同步到 `runs/exp1_baseline/`。入口检查实际归档的提示词和第 0 轮 SHA-256。
+通用图片 CLI 读取 3A、3B 配置时将运行和校验交给角色 2 的图像入口。先准备组 1 的 `runs/exp1_baseline/experiment_config.json` 和每个配对样本的 `runs/exp1_baseline/<sample_id>/round_00/image.png`，例如 `runs/exp1_baseline/poster_01/round_00/image.png`。原图放在 `assets/images/<category>/<sample_id>.png`。如果基准归档在其他位置，`--baseline-runs` 指向包含 `exp1_baseline/` 的父目录。
+
+3A、3B 的两条命令共用同一把实验锁和同一份待确认状态。生图超时或下载失败时，先查 `.role2/<exp_id>/failures.jsonl` 的 `generation_request_id` 和 `download_request_id`，在中转站核对生图结果。只有确认该轮生成请求未受理后，才对单一样本指定 `--confirmed-unsent-round` 和轮次。
+
+3A、3B 和组 4 的新快照保存理解端、生成端接口地址的 SHA-256 标识。同站更新密钥可继续运行；换任一站点须使用新的归档目录。已有生成轮次或待确认请求的旧快照仍可用 `--verify` 离线验收，正式批次请从新目录开始。
 
 ```sh
-uv run --locked --group video python -m src.video_pipeline.image_contrast_runner --config configs/exp3a_vlm_terra.yaml --sample poster_01 --max-rounds 1 --runs-dir outputs/pilot/runs
-uv run --locked --group video python -m src.video_pipeline.image_contrast_runner --config configs/exp3a_vlm_terra.yaml --sample poster_01 --max-rounds 1 --runs-dir outputs/pilot/runs --verify
+uv run --locked --group video python -m src.video_pipeline.image_contrast_runner --config configs/exp3a_vlm_terra.yaml --sample poster_01 --max-rounds 1 --baseline-runs runs --runs-dir outputs/pilot/runs
+uv run --locked --group video python -m src.video_pipeline.image_contrast_runner --config configs/exp3a_vlm_terra.yaml --sample poster_01 --max-rounds 1 --baseline-runs runs --runs-dir outputs/pilot/runs --verify
 ```
 
 将原始动作片放进 `raw_assets/videos/` 后，用 FFmpeg 和 FFprobe 预处理。`--start` 指原片中动作开始前的取段时间。把可执行文件加入 `PATH`，或分别用 `--ffmpeg` 和 `--ffprobe` 指定路径。

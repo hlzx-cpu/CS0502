@@ -5,7 +5,7 @@ from pathlib import Path
 from time import monotonic, sleep
 
 from .archive import (
-    check_snapshot, ensure_original, experiment_lock, load_experiment, load_yaml,
+    check_relay_snapshot, ensure_original, experiment_lock, load_experiment, load_yaml,
     new_round_state, publish_round, read_json, read_round, round_fields, round_path,
     snapshot_for, verify, write_json,
 )
@@ -153,7 +153,7 @@ def run(experiment, samples, limit, assets, root, relay, max_seconds=MAX_POLL_SE
         interval=POLL_INTERVAL_SEC, confirmed_unsent=None, confirmed_failed=None, recovered_task=None):
     recipe = snapshot_for(experiment, thinking_level=experiment.thinking_level, relay_protocol=relay.profile)
     with experiment_lock(root, experiment.exp_id) as state:
-        check_snapshot(root / experiment.exp_id, recipe, create=True)
+        check_relay_snapshot(root / experiment.exp_id, recipe, relay.settings.site_ids())
         for sample in samples:
             ensure_original(root, experiment, sample, assets, validate_video)
         for sample in samples:
@@ -274,7 +274,7 @@ def main(argv=None):
             ).get("relay_protocol")
             if not isinstance(profile, dict) or not profile:
                 raise ValueError("快照缺少中转接口配置")
-            check_snapshot(directory, snapshot_for(experiment, thinking_level=experiment.thinking_level, relay_protocol=profile))
+            check_relay_snapshot(directory, snapshot_for(experiment, thinking_level=experiment.thinking_level, relay_protocol=profile))
             verify(args.runs_dir, experiment, samples, limit, validate_video)
         else:
             if not args.relay_config:
