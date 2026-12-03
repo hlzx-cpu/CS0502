@@ -16,6 +16,19 @@ uv sync --locked --group slides  # 角色 5
 
 角色 1 和角色 2 联调时，将 .env.example 复制为 .env，填写团队实际使用的中转站地址和密钥。原始图像、视频及逐轮结果从交大云盘同步到仓库根目录下的对应路径。
 
+### 提交前检查
+
+此流程适用于所有开发者及其 Agent。每个本机仓库首次开发前运行以下命令。
+
+```sh
+uvx pre-commit install --install-hooks
+```
+
+提交时，Ruff 先检查暂存的 Python 文件并应用安全修复，再统一格式。
+钩子修改文件后会暂停提交。检查差异，将修正过的文件重新暂存，再执行提交。
+Python 改动暂存后可运行 `uvx pre-commit run` 主动检查。
+所有发往 `main` 的 PR 都会运行 GitHub Actions 的 `Ruff (changed Python files)`，使用同一套钩子检查该 PR 改动的 Python 文件。检查失败时由提交者修复并推送，检查通过后才能合并。
+
 ## 角色 1 · 静态图像实验
 
 在仓库根目录运行模拟接口测试。测试使用临时图像与临时归档，覆盖两组完整轮数。
@@ -84,6 +97,8 @@ uv run --locked python -m src.image_pipeline.preview --sample poster_01 --label 
 组员及各自的 Agent 从最新的 `main` 新建任务分支，例如 `role5/prepare-assets`。在任务分支提交并推送，以 `main` 为目标发起 PR。禁止直接提交或推送到 `main`，组员及其 Agent 提交 PR 后由组长统一安排合并。
 
 组长和组长授权的主 Agent 负责集中审阅、协调修改和执行合并。PR 中写明负责角色、改动范围、验证结果和待交接事项。涉及共享配置、依赖或数据格式的改动，邀请受影响的上下游角色一同审阅。
+
+按职责划分模块，重构后验证调用入口、输出格式及下游依赖的行为。每个 PR 围绕一个明确目标，便于分工、验证和审阅。
 
 Agent 开工前先读取仓库根目录的 [AGENTS.md](AGENTS.md) 和对应角色指南。
 
