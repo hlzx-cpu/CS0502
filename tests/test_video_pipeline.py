@@ -128,6 +128,24 @@ def test_async_video_flow_and_completed_resume(video_case, clip):
                               "action_01_wave", "--runs-dir", str(runs)]) == 0
 
 
+def test_dashscope_async_header_only_on_submission(tmp_path, clip):
+    profile_path = tmp_path / "relay.yaml"
+    profile_path.write_text(yaml.safe_dump({
+        **PROFILE, "submit": {**PROFILE["submit"], "dashscope_async": True},
+    }), encoding="utf-8")
+    gateway = MockVideoGateway(clip)
+
+    def handle(request):
+        expected = "enable" if request.url.path.endswith("/mock/generate") else None
+        assert request.headers.get("X-DashScope-Async") == expected
+        return gateway(request)
+
+    experiment = load_experiment(CONFIGS / "exp4_video.yaml", "video")
+    with video_runner.VideoRelay(SETTINGS, video_runner.load_profile(profile_path), httpx.MockTransport(handle)) as relay:
+        video_runner.run(experiment, experiment.samples[:1], 1, clip.parent, tmp_path / "runs", relay, interval=0.01)
+    assert gateway.calls.count("/v1/mock/generate") == 1
+
+
 def test_poll_timeout_resumes_existing_task(video_case):
     run, runs, relay = video_case
     relay.forced_status = "queued"

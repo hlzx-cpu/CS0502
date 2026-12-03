@@ -66,7 +66,7 @@ class RelayHTTP:
         self.client.close()
 
     def request(self, stage, method, path, role, body=None, timeout=TIMEOUT, *,
-                auth_header="Authorization", auth_prefix="Bearer "):
+                auth_header="Authorization", auth_prefix="Bearer ", extra_headers=None):
         if not path.startswith("/") or path.startswith("//") or "?" in path or "#" in path or "\\" in path:
             raise RelayError(stage, "接口路径必须是同一中转站下的相对路径")
         if role == "describer":
@@ -78,7 +78,7 @@ class RelayHTTP:
             raise ValueError("未知中转站角色")
         return self._send(
             stage, method, base_url + path, timeout,
-            headers={auth_header: auth_prefix + key}, json=body,
+            headers={**(extra_headers or {}), auth_header: auth_prefix + key}, json=body,
         )
 
     def _send(self, stage, method, url, timeout, **kwargs):

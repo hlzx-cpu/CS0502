@@ -47,8 +47,13 @@ def load_profile(path):
         raise ValueError(f"{path}: 需提供 describe、submit、poll 三个接口节")
     for name, fields in required.items():
         section = config[name]
-        if not isinstance(section, dict) or not fields <= section.keys() <= fields | optional:
+        allowed = fields | optional
+        if name == "submit":
+            allowed.add("dashscope_async")
+        if not isinstance(section, dict) or not fields <= section.keys() <= allowed:
             raise ValueError(f"{path}: {name} 接口字段缺失或不受支持")
+        if type(section.get("dashscope_async", False)) is not bool:
+            raise ValueError(f"{path}: dashscope_async 必须为布尔值")
         for key in fields - {"body", "pending", "success", "failure"}:
             if not isinstance(section[key], str) or not section[key]:
                 raise ValueError(f"{path}: {name}.{key} 必须为非空字符串")
@@ -99,6 +104,7 @@ class VideoRelay(RelayHTTP):
             substitute(section.get("body"), variables), timeout=timeout,
             auth_header=section.get("auth_header", "Authorization"),
             auth_prefix=section.get("auth_prefix", "Bearer "),
+            extra_headers={"X-DashScope-Async": "enable"} if section.get("dashscope_async") else None,
         )
         return response, json_payload(response, stage)
 
