@@ -14,7 +14,7 @@ from .relay import REQUEST_ID, RelayError, RelayHTTP, json_payload, load_setting
 
 MAX_POLL_SEC = 600
 POLL_INTERVAL_SEC = 5
-PLACEHOLDER = re.compile(r"\{\{([a-z_]+)\}\}")
+PLACEHOLDER = re.compile(r"\{\{([a-z_][a-z0-9_]*)\}\}")
 
 
 def substitute(value, variables):

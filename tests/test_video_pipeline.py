@@ -128,6 +128,20 @@ def test_async_video_flow_and_completed_resume(video_case, clip):
                               "action_01_wave", "--runs-dir", str(runs)]) == 0
 
 
+def test_native_video_description_sends_clip_bytes(clip):
+    def check_request(request):
+        data = json.loads(request.content)["contents"][0]["parts"][0]["inlineData"]
+        assert data["mimeType"] == "video/mp4"
+        assert b64decode(data["data"], validate=True) == clip.read_bytes()
+        return httpx.Response(200, json={"result": [{"text": "人物挥手。"}]})
+
+    body = {"contents": [{"parts": [{"inlineData": {"mimeType": "video/mp4", "data": "{{video_base64}}"}}]}]}
+    profile = {**PROFILE, "describe": {**PROFILE["describe"], "body": body}}
+    experiment = load_experiment(CONFIGS / "exp4_video.yaml", "video")
+    with video_runner.VideoRelay(SETTINGS, profile, httpx.MockTransport(check_request)) as relay:
+        assert relay.describe(experiment, clip) == "人物挥手。"
+
+
 def test_dashscope_async_header_only_on_submission(tmp_path, clip):
     profile_path = tmp_path / "relay.yaml"
     profile_path.write_text(yaml.safe_dump({
