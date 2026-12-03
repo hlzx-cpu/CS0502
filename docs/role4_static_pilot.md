@@ -17,7 +17,7 @@ uv run --locked --group vision streamlit run src/app/dashboard.py --server.addre
 
 建议用 30 秒演示：选择 `exp1_baseline`、`poster_01`，把轮次滑块从 0 移至 5，查看图片与描述；查看热力图，指出副标题和地球位置变化；切换 `exp2_short_prompt` 并保留第 5 轮，观察海报如何演变成地月探测画面；进入“视觉指标”查看 SSIM 与饱和度曲线。
 
-面板支持完整序列和课堂揭晓。语义轨迹与视频页面展示待交接文件说明，后续接入角色 3、角色 2 的实际数据。已下载且尚未分析的样本仍可浏览图片和描述，并显示分析尚未生成的提示。
+面板支持完整序列和课堂揭晓。竞猜候选包含当前样本和同组至多三个其他样本。语义轨迹与视频页面展示待交接文件说明，后续接入角色 3、角色 2 的实际数据。已下载且尚未分析的样本仍可浏览图片和描述，并显示分析尚未生成的提示。
 
 ## 输出位置
 
@@ -30,6 +30,8 @@ uv run --locked --group vision streamlit run src/app/dashboard.py --server.addre
 `<exp_id>` 分别为 `exp1_baseline`、`exp2_short_prompt`。图像通过交大云盘交接，指标 CSV 可随代码提交 GitHub。
 
 ## 重跑与扩展
+
+出图时自动选用可用的中文字体，包括 macOS 的苹方、黑体或宋体，以及微软雅黑和 Noto Sans CJK SC。系统缺少可识别的中文字体时，可安装 Noto Sans CJK SC。
 
 重新分析这两个样例：
 
@@ -59,5 +61,7 @@ SSIM 和轮廓交并比会受到版式位置、缩放和栅格对齐影响。HSV
 uv run --locked --group vision pytest tests/test_quant_vision.py
 uvx pre-commit run
 ```
+
+基础环境运行全仓 pytest 时会跳过角色 4 的测试。安装 `vision` 依赖组后使用上面的命令运行。
 
 测试覆盖合成图像的实际出图、CSV 列名和唯一索引、结构与颜色指标、缺失和错配归档，以及 Streamlit 切换实验组和轮次、源图片变更后的过期提示。视频光流和语义轨迹待后续阶段验证。

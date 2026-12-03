@@ -2,20 +2,23 @@ import csv
 import json
 from pathlib import Path
 
-import numpy as np
 import pytest
 from PIL import Image
-from streamlit.testing.v1 import AppTest
 
-from src.quant_vision.archive import read_sample
-from src.quant_vision.cli import FIELDS, run_analysis
-from src.quant_vision.color_palette import color_metrics
-from src.quant_vision.spatial_diff import spatial_metrics
+pytest.importorskip("streamlit", reason="角色 4 测试需要 vision 依赖组")
+
+import numpy as np  # noqa: E402
+from streamlit.testing.v1 import AppTest  # noqa: E402
+
+from src.quant_vision.archive import read_sample  # noqa: E402
+from src.quant_vision.cli import FIELDS, run_analysis  # noqa: E402
+from src.quant_vision.color_palette import color_metrics  # noqa: E402
+from src.quant_vision.spatial_diff import spatial_metrics  # noqa: E402
 
 
-def create_sample(runs, exp_id):
+def create_sample(runs, exp_id, sample_id="poster_01"):
     root = runs / exp_id
-    root.mkdir(parents=True)
+    root.mkdir(parents=True, exist_ok=True)
     snapshot = {
         "describer": "test-reader",
         "generator": "test-painter",
@@ -26,7 +29,7 @@ def create_sample(runs, exp_id):
     yy, xx = np.mgrid[:96, :96]
     background = np.stack((xx * 2, yy * 2, (xx + yy)), axis=-1).astype(np.uint8)
     for number in range(6):
-        path = root / "poster_01" / f"round_{number:02d}"
+        path = root / sample_id / f"round_{number:02d}"
         path.mkdir(parents=True)
         image = background.copy()
         image[20:45, 10 + number * 5 : 35 + number * 5] = [240, 60, 50]
@@ -34,8 +37,8 @@ def create_sample(runs, exp_id):
         description = f"{exp_id} 第 {number} 轮测试描述" if number else None
         metadata = {
             "exp_id": exp_id,
-            "sample_id": "poster_01",
-            "category": "poster",
+            "sample_id": sample_id,
+            "category": sample_id.split("_")[0],
             "modality": "image",
             "round": number,
             "describer": "test-reader" if number else None,
@@ -133,12 +136,17 @@ def test_missing_and_mismatched_data_fail(tmp_path):
 
 def test_dashboard_switches_archive_and_round(analyzed, monkeypatch):
     runs, outputs, _ = analyzed
+    for number in range(1, 5):
+        create_sample(runs, "exp1_baseline", f"chart_{number:02d}")
     monkeypatch.setenv("CS0502_RUNS_DIR", str(runs))
     monkeypatch.setenv("CS0502_OUTPUT_DIR", str(outputs))
     app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "src/app/dashboard.py"))
     app.run(timeout=40)
     assert not app.exception
     assert any("exp1_baseline / poster_01 / 第 5 轮" in e.value for e in app.subheader)
+    assert any(
+        e.value == "候选样本编号：chart_01、chart_02、chart_03、poster_01" for e in app.caption
+    )
     app.select_slider(key="round").set_value(1).run(timeout=40)
     assert not app.exception
     assert any("round_01/image.png" in e.value for e in app.caption)
@@ -147,6 +155,7 @@ def test_dashboard_switches_archive_and_round(analyzed, monkeypatch):
     assert not app.exception
     assert any("exp2_short_prompt 第 1 轮测试描述" in e.value for e in app.markdown)
     assert any("exp2_short_prompt/poster_01/round_01/image.png" in e.value for e in app.caption)
+    assert any(e.value == "候选样本编号：poster_01" for e in app.caption)
     # 修改分析源文件后，面板必须提示重新导出，避免展示过期图表。
     target = runs / "exp2_short_prompt/poster_01/round_01/image.png"
     with Image.open(target) as image:

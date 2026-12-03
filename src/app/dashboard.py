@@ -182,7 +182,9 @@ def main():
     with tabs[3]:
         st.write("根据第 5 轮图片，猜一猜原始图片保留了哪些线索。")
         show_image(records[5].image_path, f"{exp_id} · 第 5 轮")
-        st.caption("候选样本编号：" + "、".join(samples[:4]))
+        alternatives = [candidate for candidate in samples if candidate != sample_id][:3]
+        candidates = sorted([sample_id, *alternatives])
+        st.caption("候选样本编号：" + "、".join(candidates))
         if st.button("揭晓完整传递链条"):
             for record in records:
                 with st.expander(f"第 {record.metadata['round']} 轮", expanded=True):

@@ -11,7 +11,15 @@ from matplotlib import pyplot as plt
 
 def setup_font():
     names = {font.name for font in font_manager.fontManager.ttflist}
-    choices = ["Microsoft YaHei", "SimHei", "Noto Sans CJK SC", "WenQuanYi Zen Hei"]
+    choices = [
+        "Microsoft YaHei",
+        "PingFang SC",
+        "Heiti SC",
+        "Songti SC",
+        "SimHei",
+        "Noto Sans CJK SC",
+        "WenQuanYi Zen Hei",
+    ]
     chosen = next((name for name in choices if name in names), None)
     if chosen is None:
         raise RuntimeError("未找到中文字体，请安装 Noto Sans CJK SC 后重试")
