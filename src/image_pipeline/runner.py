@@ -1,6 +1,7 @@
-import fcntl
+import errno
 import json
 import math
+import os
 import unicodedata
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -9,6 +10,11 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 from uuid import uuid4
 
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
+
 from .config import ExperimentConfig, Sample
 from .relay_client import IMAGE_SIZE, MAX_TOKENS, TEMPERATURE, RelayClient, png_bytes
 
@@ -16,9 +22,20 @@ SHORT_DESCRIPTION_LIMIT = 30
 EXPERIMENT_CONFIG_FILE = "experiment_config.json"
 METADATA_FIELDS = frozenset(
     {
-        "exp_id", "sample_id", "category", "modality", "round",
-        "describer", "generator", "prompt_mode", "system_prompt", "description",
-        "media_file", "elapsed_describer_sec", "elapsed_generator_sec", "created_at",
+        "exp_id",
+        "sample_id",
+        "category",
+        "modality",
+        "round",
+        "describer",
+        "generator",
+        "prompt_mode",
+        "system_prompt",
+        "description",
+        "media_file",
+        "elapsed_describer_sec",
+        "elapsed_generator_sec",
+        "created_at",
     }
 )
 
@@ -36,11 +53,11 @@ def _valid_description(text: str, prompt_mode: str) -> bool:
         return False
     if prompt_mode == "short":
         count = sum(
-            not char.isspace() and not unicodedata.category(char).startswith("P")
-            for char in text
+            not char.isspace() and not unicodedata.category(char).startswith("P") for char in text
         )
         return count <= SHORT_DESCRIPTION_LIMIT and any(
-            char == "〇" or unicodedata.name(char, "").startswith(
+            char == "〇"
+            or unicodedata.name(char, "").startswith(
                 ("CJK UNIFIED IDEOGRAPH", "CJK COMPATIBILITY IDEOGRAPH")
             )
             for char in text
@@ -155,8 +172,14 @@ def _experiment_lock(config: ExperimentConfig, runs_dir: Path):
     state_dir.mkdir(parents=True, exist_ok=True)
     with (state_dir / "run.lock").open("a") as lock:
         try:
-            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+            if os.name == "nt":
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            if error.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                raise
             raise ValueError(f"{config.exp_id}: 此归档位置已有进程在运行") from None
 
         _check_experiment_parameters(config, runs_dir)
@@ -215,7 +238,8 @@ def _archive_round(
 
 def _recover_from(sample_dir: Path, first: int, state_dir: Path) -> None:
     later_rounds = [
-        path for number in range(5, first - 1, -1)
+        path
+        for number in range(5, first - 1, -1)
         if (path := _round_path(sample_dir, number)).exists()
     ]
     if not later_rounds:
@@ -293,7 +317,11 @@ def verify_experiment(
                 raise ValueError(f"{sample_dir}: 存在配置外的轮次 {sorted(unexpected)}")
     if samples == config.samples:
         expected = {sample.sample_id for sample in samples}
-        actual = {path.name for path in exp_dir.iterdir() if path.is_dir() and not path.name.startswith(".")}
+        actual = {
+            path.name
+            for path in exp_dir.iterdir()
+            if path.is_dir() and not path.name.startswith(".")
+        }
         if unexpected := actual - expected:
             raise ValueError(f"{exp_dir}: 存在配置外的样本 {sorted(unexpected)}")
     print(f"{config.exp_id} 通过归档校验，{len(samples)} 个样本，各 {limit + 1} 轮（含第 0 轮）")

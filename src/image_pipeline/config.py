@@ -1,10 +1,9 @@
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import yaml
-from dotenv import dotenv_values
+from src.relay_settings import read_endpoints
 
 CATEGORIES = ("photo", "comic", "poster", "chart")
 ASSET_PREFIX = Path("assets/images")
@@ -48,6 +47,7 @@ class RelaySettings:
     base_url: str
     describer_api_key: str = field(repr=False)
     generator_api_key: str = field(repr=False)
+    generator_base_url: str | None = None
 
 
 def load_config(path: Path) -> ExperimentConfig:
@@ -98,29 +98,8 @@ def load_config(path: Path) -> ExperimentConfig:
     return ExperimentConfig(rounds=rounds, samples=tuple(samples), **text_fields)
 
 
-def load_relay_settings(path: Path) -> RelaySettings:
-    values = dotenv_values(path, interpolate=False)
-    base_url = (values.get("RELAY_BASE_URL") or "").strip()
-    if not base_url:
-        raise ValueError(f"{path}: 请填写 RELAY_BASE_URL")
-    try:
-        url = urlsplit(base_url)
-        valid = (
-            url.scheme in ("https", "http")
-            and url.hostname
-            and url.username is None
-            and not url.query
-            and not url.fragment
-        )
-    except ValueError:
-        valid = False
-    if not valid:
-        raise ValueError(f"{path}: RELAY_BASE_URL 必须是有效的 HTTP(S) 接口根地址")
-    shared_key = (values.get("RELAY_API_KEY") or "").strip()
-    keys = []
-    for name in ("RELAY_DESCRIBER_API_KEY", "RELAY_GENERATOR_API_KEY"):
-        key = (values.get(name) or "").strip() or shared_key
-        if not key:
-            raise ValueError(f"{path}: 请填写 {name} 或共用的 RELAY_API_KEY")
-        keys.append(key)
-    return RelaySettings(base_url, *keys)
+def load_relay_settings(path: Path, exp_id: str = "") -> RelaySettings:
+    describer, generator = read_endpoints(path, exp_id=exp_id)
+    return RelaySettings(
+        describer.base_url, describer.api_key, generator.api_key, generator.base_url
+    )

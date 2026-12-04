@@ -5,9 +5,11 @@ from pathlib import Path
 
 import httpx
 from openai import APIError, APIStatusError, APITimeoutError, OpenAI
+from openai.types import ImagesResponse
 from PIL import Image, UnidentifiedImageError
 
 from .config import RelaySettings
+from src.image_request import generation_request
 
 TIMEOUT = 120.0
 TEMPERATURE = 0.2
@@ -53,8 +55,14 @@ class RelayClient:
             max_retries=0,
         )
         self.generator = self.describer
-        if settings.generator_api_key != settings.describer_api_key:
-            self.generator = self.describer.with_options(api_key=settings.generator_api_key)
+        generator_url = settings.generator_base_url or settings.base_url
+        if (generator_url, settings.generator_api_key) != (
+            settings.base_url,
+            settings.describer_api_key,
+        ):
+            self.generator = self.describer.with_options(
+                base_url=generator_url, api_key=settings.generator_api_key
+            )
 
     def close(self) -> None:
         # 两个 SDK 客户端复用同一 HTTP 连接池。
@@ -90,12 +98,14 @@ class RelayClient:
 
     def generate_image(self, prompt: str, model: str, size: str, output_path: Path) -> None:
         try:
-            response = self.generator.images.with_raw_response.generate(
-                model=model, prompt=prompt, size=size, n=1
-            )
-            if response.status_code != 200:
-                raise RelayError(f"图像生成 {model} 返回 HTTP {response.status_code}")
-            payload = response.parse().data[0]
+            path, body = generation_request(str(self.generator.base_url), model, prompt, size)
+            if path == "/images":
+                payload = self.generator.post(path, body=body, cast_to=ImagesResponse).data[0]
+            else:
+                response = self.generator.images.with_raw_response.generate(**body)
+                if response.status_code != 200:
+                    raise RelayError(f"图像生成 {model} 返回 HTTP {response.status_code}")
+                payload = response.parse().data[0]
             if payload.b64_json:
                 raw = b64decode(payload.b64_json, validate=True)
             elif payload.url:
@@ -108,7 +118,15 @@ class RelayClient:
             image = png_bytes(raw)
         except Base64Error:
             raise RelayError(f"图像生成 {model} 返回无效 Base64") from None
-        except (APIError, httpx.HTTPError, httpx.InvalidURL, AttributeError, IndexError, TypeError, ValueError) as error:
+        except (
+            APIError,
+            httpx.HTTPError,
+            httpx.InvalidURL,
+            AttributeError,
+            IndexError,
+            TypeError,
+            ValueError,
+        ) as error:
             raise _request_error("图像生成或下载", model, error) from None
         output_path.write_bytes(image)
 
