@@ -17,9 +17,20 @@ VIDEO_GROUP = "exp4_video"
 CATEGORIES = {"photo", "comic", "poster", "chart"}
 VIDEO_SAMPLES = ("action_01_wave", "action_02_drink", "action_03_point", "action_04_heart")
 METADATA_FIELDS = {
-    "exp_id", "sample_id", "category", "modality", "round", "describer",
-    "generator", "prompt_mode", "system_prompt", "description", "media_file",
-    "elapsed_describer_sec", "elapsed_generator_sec", "created_at",
+    "exp_id",
+    "sample_id",
+    "category",
+    "modality",
+    "round",
+    "describer",
+    "generator",
+    "prompt_mode",
+    "system_prompt",
+    "description",
+    "media_file",
+    "elapsed_describer_sec",
+    "elapsed_generator_sec",
+    "created_at",
 }
 SNAPSHOT = "experiment_config.json"
 SHANGHAI = timezone(timedelta(hours=8))
@@ -74,7 +85,11 @@ def load_experiment(path: Path, modality: str) -> Experiment:
     is_video = modality == "video"
     groups = {VIDEO_GROUP} if is_video else IMAGE_GROUPS
     rounds = data.get("rounds")
-    if data["exp_id"] not in groups or type(rounds) is not int or not 1 <= rounds <= (3 if is_video else 5):
+    if (
+        data["exp_id"] not in groups
+        or type(rounds) is not int
+        or not 1 <= rounds <= (3 if is_video else 5)
+    ):
         raise ValueError(f"{path}: 实验组或轮数无效")
     if data["prompt_mode"] != ("video_temporal" if is_video else "detailed"):
         raise ValueError(f"{path}: 提示词模式无效")
@@ -93,11 +108,16 @@ def load_experiment(path: Path, modality: str) -> Experiment:
         asset = Path(entry)
         category = "action_video" if is_video else asset.parent.name
         if is_video:
-            valid = asset.parent == Path("assets/videos") and asset.suffix == ".mp4" and asset.stem in VIDEO_SAMPLES
+            valid = (
+                asset.parent == Path("assets/videos")
+                and asset.suffix == ".mp4"
+                and asset.stem in VIDEO_SAMPLES
+            )
             relative = Path(asset.name)
         else:
             valid = (
-                category in CATEGORIES and asset.parent == Path("assets/images") / category
+                category in CATEGORIES
+                and asset.parent == Path("assets/images") / category
                 and re.fullmatch(rf"{category}_0[12]\.png", asset.name) is not None
             )
             relative = Path(category) / asset.name
@@ -106,7 +126,9 @@ def load_experiment(path: Path, modality: str) -> Experiment:
         ids.add(asset.stem)
         samples.append(Sample(relative, category))
     return Experiment(
-        rounds=rounds, samples=tuple(samples), thinking_level=thinking,
+        rounds=rounds,
+        samples=tuple(samples),
+        thinking_level=thinking,
         **{key: data[key] for key in fields},
     )
 
@@ -156,13 +178,25 @@ def read_round(path: Path, validate_media, expected: dict | None = None) -> dict
     number = record["round"]
     if type(number) is not int or not 0 <= number <= 5 or path.name != f"round_{number:02d}":
         raise ValueError(f"{path}: 元数据轮次与目录不一致")
-    if any(not isinstance(record[key], str) or not record[key].strip() for key in
-           ("exp_id", "sample_id", "category", "system_prompt", "prompt_mode")):
+    if any(
+        not isinstance(record[key], str) or not record[key].strip()
+        for key in ("exp_id", "sample_id", "category", "system_prompt", "prompt_mode")
+    ):
         raise ValueError(f"{path}: 必填文本字段为空")
     modality = record["modality"]
     if (
-        (modality == "video" and (record["media_file"] != "video.mp4" or record["category"] != "action_video" or number > 3))
-        or (modality == "image" and (record["media_file"] != "image.png" or record["category"] not in CATEGORIES))
+        (
+            modality == "video"
+            and (
+                record["media_file"] != "video.mp4"
+                or record["category"] != "action_video"
+                or number > 3
+            )
+        )
+        or (
+            modality == "image"
+            and (record["media_file"] != "image.png" or record["category"] not in CATEGORIES)
+        )
         or modality not in ("image", "video")
     ):
         raise ValueError(f"{path}: 媒体名称、类别或轮次无效")
@@ -170,7 +204,12 @@ def read_round(path: Path, validate_media, expected: dict | None = None) -> dict
         raise ValueError(f"{path}: 元数据与实验配置或路径不一致")
     for key in ("elapsed_describer_sec", "elapsed_generator_sec"):
         value = record[key]
-        if type(value) not in (int, float) or not math.isfinite(value) or value < 0 or (number == 0 and value != 0):
+        if (
+            type(value) not in (int, float)
+            or not math.isfinite(value)
+            or value < 0
+            or (number == 0 and value != 0)
+        ):
             raise ValueError(f"{path}: {key} 必须是有效的非负秒数")
     timestamp = record["created_at"]
     if not isinstance(timestamp, str) or datetime.fromisoformat(timestamp).utcoffset() is None:
@@ -179,7 +218,10 @@ def read_round(path: Path, validate_media, expected: dict | None = None) -> dict
         if any(record[key] is not None for key in ("describer", "generator", "description")):
             raise ValueError(f"{path}: 第 0 轮的模型和描述须为 null")
     else:
-        if any(not isinstance(record[key], str) or not record[key].strip() for key in ("describer", "generator")):
+        if any(
+            not isinstance(record[key], str) or not record[key].strip()
+            for key in ("describer", "generator")
+        ):
             raise ValueError(f"{path}: 模型标识缺失")
         text = (path / "description.txt").read_text(encoding="utf-8")
         if not text.strip() or text != record["description"]:
@@ -188,8 +230,14 @@ def read_round(path: Path, validate_media, expected: dict | None = None) -> dict
     return record
 
 
-def publish_round(path: Path, fields: dict, media: bytes, validate_media,
-                  description: str | None = None, elapsed: tuple[float, float] = (0, 0)) -> None:
+def publish_round(
+    path: Path,
+    fields: dict,
+    media: bytes,
+    validate_media,
+    description: str | None = None,
+    elapsed: tuple[float, float] = (0, 0),
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".round-", dir=path.parent) as temporary:
         staging = Path(temporary) / path.name
@@ -211,9 +259,12 @@ def publish_round(path: Path, fields: dict, media: bytes, validate_media,
 
 def snapshot_for(experiment: Experiment, **parameters) -> dict:
     return {
-        "describer": experiment.describer, "generator": experiment.generator,
-        "prompt_mode": experiment.prompt_mode, "system_prompt": experiment.system_prompt,
-        "user_prompt": experiment.user_prompt, **parameters,
+        "describer": experiment.describer,
+        "generator": experiment.generator,
+        "prompt_mode": experiment.prompt_mode,
+        "system_prompt": experiment.system_prompt,
+        "user_prompt": experiment.user_prompt,
+        **parameters,
     }
 
 
@@ -237,8 +288,13 @@ def check_relay_snapshot(directory: Path, recipe: dict, sites: dict | None = Non
     saved_sites_present = "relay_sites" in stored
     if saved_sites_present:
         saved = stored.pop("relay_sites")
-        if (not isinstance(saved, dict) or saved.keys() != {"describer", "generator"}
-                or not all(isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v) for v in saved.values())):
+        if (
+            not isinstance(saved, dict)
+            or saved.keys() != {"describer", "generator"}
+            or not all(
+                isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v) for v in saved.values()
+            )
+        ):
             raise ValueError(f"{path}: 中转站标识格式无效")
         if sites is not None and saved != sites:
             raise ValueError(f"{path}: 中转站已改变，请使用新的归档目录")
@@ -251,8 +307,9 @@ def check_relay_snapshot(directory: Path, recipe: dict, sites: dict | None = Non
     if saved_sites_present:
         return
     state = directory.parent / ".role2" / directory.name
-    if (any(p.name != "round_00" for p in directory.glob("*/round_*"))
-            or any(state.rglob("*pending.json"))):
+    if any(p.name != "round_00" for p in directory.glob("*/round_*")) or any(
+        state.rglob("*pending.json")
+    ):
         raise ValueError(f"{path}: 旧归档缺少中转站标识，请使用新的归档目录")
     if not exists and any(directory.glob("*/round_*")):
         raise ValueError(f"{path}: 缺少实验配置快照，请恢复快照或使用新的归档目录")
@@ -299,7 +356,11 @@ def verify(root, experiment, samples, limit, validate_media):
                 raise ValueError(f"{sample_dir}: 存在配置外的轮次")
     if samples == experiment.samples:
         exp_dir = root / experiment.exp_id
-        found = {path.name for path in exp_dir.iterdir() if path.is_dir() and not path.name.startswith(".")}
+        found = {
+            path.name
+            for path in exp_dir.iterdir()
+            if path.is_dir() and not path.name.startswith(".")
+        }
         if found != {sample.sample_id for sample in samples}:
             raise ValueError(f"{exp_dir}: 样本目录与配置不一致")
     print(f"{experiment.exp_id}：{len(samples)} 个样本，各 {limit + 1} 轮通过校验（含第 0 轮）")

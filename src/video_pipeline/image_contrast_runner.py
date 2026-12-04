@@ -10,9 +10,22 @@ from PIL import Image, UnidentifiedImageError
 from src.image_request import generation_request
 
 from .archive import (
-    check_relay_snapshot, check_snapshot, ensure_original, experiment_lock, hash_media, load_experiment, load_yaml,
-    new_round_state, publish_round, read_json, read_round, round_fields, round_path,
-    snapshot_for, verify, write_json,
+    check_relay_snapshot,
+    check_snapshot,
+    ensure_original,
+    experiment_lock,
+    hash_media,
+    load_experiment,
+    load_yaml,
+    new_round_state,
+    publish_round,
+    read_json,
+    read_round,
+    round_fields,
+    round_path,
+    snapshot_for,
+    verify,
+    write_json,
 )
 from .relay import RelayError, RelayHTTP, json_payload, load_settings, record_failure, request_id
 
@@ -34,8 +47,11 @@ def image_bytes(raw: bytes, *, require_png: bool = False) -> bytes:
             if require_png:
                 raise ValueError("归档图像必须为 PNG")
             buffer = BytesIO()
-            source.convert("RGBA" if "A" in source.getbands() or "transparency" in source.info else "RGB").save(
-                buffer, format="PNG",
+            source.convert(
+                "RGBA" if "A" in source.getbands() or "transparency" in source.info else "RGB"
+            ).save(
+                buffer,
+                format="PNG",
             )
             return buffer.getvalue()
     except (OSError, SyntaxError, Image.DecompressionBombError, UnidentifiedImageError):
@@ -49,9 +65,11 @@ def validate_image(path: Path) -> None:
 def check_controls(experiment, baseline_path):
     baseline = load_yaml(baseline_path)
     expected = {
-        "exp_id": "exp1_baseline", "describer": "claude-sonnet-5-5",
+        "exp_id": "exp1_baseline",
+        "describer": "claude-sonnet-5-5",
         "generator": "gpt-image-2.6-sunburst",
-        "prompt_mode": experiment.prompt_mode, "system_prompt": experiment.system_prompt,
+        "prompt_mode": experiment.prompt_mode,
+        "system_prompt": experiment.system_prompt,
         "user_prompt": experiment.user_prompt,
     }
     matched = {
@@ -62,14 +80,19 @@ def check_controls(experiment, baseline_path):
         any(baseline.get(key) != value for key, value in expected.items())
         or (experiment.describer, experiment.generator) != matched[experiment.exp_id]
         or not isinstance(baseline.get("samples"), list)
-        or any("assets/images/" + sample.path.as_posix() not in baseline["samples"] for sample in experiment.samples)
+        or any(
+            "assets/images/" + sample.path.as_posix() not in baseline["samples"]
+            for sample in experiment.samples
+        )
     ):
         raise ValueError(f"{baseline_path}: 详细提示词、配对样本或单变量模型配置不一致")
 
 
 def check_baseline_snapshot(experiment, baseline_runs):
     directory = baseline_runs / "exp1_baseline"
-    recipe = snapshot_for(experiment, temperature=TEMPERATURE, max_tokens=MAX_TOKENS, image_size=SIZE)
+    recipe = snapshot_for(
+        experiment, temperature=TEMPERATURE, max_tokens=MAX_TOKENS, image_size=SIZE
+    )
     recipe.update(describer="claude-sonnet-5-5", generator="gpt-image-2.6-sunburst")
     check_snapshot(directory, recipe)
 
@@ -88,17 +111,30 @@ class ImageRelay(RelayHTTP):
     def describe(self, experiment, previous: Path) -> str:
         stage = "image_describe"
         encoded = b64encode(previous.read_bytes()).decode("ascii")
-        response = self.request(stage, "POST", "/chat/completions", "describer", {
-            "model": experiment.describer,
-            "messages": [
-                {"role": "system", "content": experiment.system_prompt},
-                {"role": "user", "content": [
-                    {"type": "text", "text": experiment.user_prompt},
-                    {"type": "image_url", "image_url": {"url": "data:image/png;base64," + encoded}},
-                ]},
-            ],
-            "temperature": TEMPERATURE, "max_tokens": MAX_TOKENS,
-        })
+        response = self.request(
+            stage,
+            "POST",
+            "/chat/completions",
+            "describer",
+            {
+                "model": experiment.describer,
+                "messages": [
+                    {"role": "system", "content": experiment.system_prompt},
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": experiment.user_prompt},
+                            {
+                                "type": "image_url",
+                                "image_url": {"url": "data:image/png;base64," + encoded},
+                            },
+                        ],
+                    },
+                ],
+                "temperature": TEMPERATURE,
+                "max_tokens": MAX_TOKENS,
+            },
+        )
         try:
             content = json_payload(response, stage)["choices"][0]["message"]["content"]
             if not isinstance(content, str) or not content.strip():
@@ -135,7 +171,9 @@ class ImageRelay(RelayHTTP):
 
 
 def run(experiment, samples, limit, assets, root, relay, confirmed_unsent=None):
-    recipe = snapshot_for(experiment, temperature=TEMPERATURE, max_tokens=MAX_TOKENS, image_size=SIZE)
+    recipe = snapshot_for(
+        experiment, temperature=TEMPERATURE, max_tokens=MAX_TOKENS, image_size=SIZE
+    )
     with experiment_lock(root, experiment.exp_id) as state:
         check_relay_snapshot(root / experiment.exp_id, recipe, relay.settings.site_ids())
         for sample in samples:
@@ -146,8 +184,10 @@ def run(experiment, samples, limit, assets, root, relay, confirmed_unsent=None):
                 if target.exists():
                     read_round(target, validate_image, fields)
                     continue
-                if any(round_path(root, experiment.exp_id, sample.sample_id, later).exists()
-                       for later in range(number + 1, experiment.rounds + 1)):
+                if any(
+                    round_path(root, experiment.exp_id, sample.sample_id, later).exists()
+                    for later in range(number + 1, experiment.rounds + 1)
+                ):
                     raise ValueError(f"{target}: 发现缺轮，先从原归档恢复")
                 state_path = state / sample.sample_id / target.name / "pending.json"
                 pending = read_json(state_path) if state_path.exists() else {}
@@ -159,10 +199,16 @@ def run(experiment, samples, limit, assets, root, relay, confirmed_unsent=None):
                 try:
                     if not pending:
                         started = perf_counter()
-                        description = relay.describe(experiment, target.parent / f"round_{number - 1:02d}" / "image.png")
-                        pending = new_round_state(state_path, {
-                            "description": description, "elapsed_describer_sec": perf_counter() - started,
-                        })
+                        description = relay.describe(
+                            experiment, target.parent / f"round_{number - 1:02d}" / "image.png"
+                        )
+                        pending = new_round_state(
+                            state_path,
+                            {
+                                "description": description,
+                                "elapsed_describer_sec": perf_counter() - started,
+                            },
+                        )
                     if not staged_media.exists():
                         started = perf_counter()
                         raw = relay.generate(experiment, pending["description"])
@@ -172,10 +218,21 @@ def run(experiment, samples, limit, assets, root, relay, confirmed_unsent=None):
                         temporary.write_bytes(raw)
                         temporary.replace(staged_media)
                 except RelayError as error:
-                    record_failure(state / "failures.jsonl", experiment.exp_id, sample.sample_id, number, error, pending)
+                    record_failure(
+                        state / "failures.jsonl",
+                        experiment.exp_id,
+                        sample.sample_id,
+                        number,
+                        error,
+                        pending,
+                    )
                     raise ValueError(f"{target}: {error.stage} {error}") from None
                 publish_round(
-                    target, fields, staged_media.read_bytes(), validate_image, pending["description"],
+                    target,
+                    fields,
+                    staged_media.read_bytes(),
+                    validate_image,
+                    pending["description"],
                     (pending["elapsed_describer_sec"], pending["elapsed_generator_sec"]),
                 )
                 print(f"{experiment.exp_id} {sample.sample_id} {target.name} 已归档")
@@ -200,7 +257,11 @@ def main(argv=None):
         experiment = load_experiment(args.config, "image")
         check_controls(experiment, args.baseline_config)
         check_baseline_snapshot(experiment, args.baseline_runs)
-        samples = tuple(sample for sample in experiment.samples if not args.sample or args.sample == sample.sample_id)
+        samples = tuple(
+            sample
+            for sample in experiment.samples
+            if not args.sample or args.sample == sample.sample_id
+        )
         limit = experiment.rounds if args.max_rounds is None else args.max_rounds
         if not samples or not 1 <= limit <= experiment.rounds:
             parser.error("样本或轮数与配置不符")
@@ -209,18 +270,33 @@ def main(argv=None):
         ):
             parser.error("确认重发须指定单个样本和有效轮次")
         if args.verify:
-            check_relay_snapshot(args.runs_dir / experiment.exp_id,
-                           snapshot_for(experiment, temperature=TEMPERATURE, max_tokens=MAX_TOKENS, image_size=SIZE))
+            check_relay_snapshot(
+                args.runs_dir / experiment.exp_id,
+                snapshot_for(
+                    experiment, temperature=TEMPERATURE, max_tokens=MAX_TOKENS, image_size=SIZE
+                ),
+            )
             for sample in samples:
                 a = round_path(args.runs_dir, experiment.exp_id, sample.sample_id, 0) / "image.png"
-                b = round_path(args.baseline_runs, "exp1_baseline", sample.sample_id, 0) / "image.png"
+                b = (
+                    round_path(args.baseline_runs, "exp1_baseline", sample.sample_id, 0)
+                    / "image.png"
+                )
                 if hash_media(a) != hash_media(b):
                     raise ValueError(f"{a}: 第 0 轮 SHA-256 与基准组不一致")
             verify(args.runs_dir, experiment, samples, limit, validate_image)
         else:
             check_pairing(experiment, samples, args.assets_dir, args.baseline_runs)
             with ImageRelay(load_settings(args.env_file, exp_id=experiment.exp_id)) as relay:
-                run(experiment, samples, limit, args.assets_dir, args.runs_dir, relay, args.confirmed_unsent_round)
+                run(
+                    experiment,
+                    samples,
+                    limit,
+                    args.assets_dir,
+                    args.runs_dir,
+                    relay,
+                    args.confirmed_unsent_round,
+                )
     except (OSError, ValueError) as error:
         print(f"错误：{error}", file=sys.stderr)
         return 1

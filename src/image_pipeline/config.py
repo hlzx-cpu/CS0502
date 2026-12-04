@@ -100,4 +100,6 @@ def load_config(path: Path) -> ExperimentConfig:
 
 def load_relay_settings(path: Path, exp_id: str = "") -> RelaySettings:
     describer, generator = read_endpoints(path, exp_id=exp_id)
-    return RelaySettings(describer.base_url, describer.api_key, generator.api_key, generator.base_url)
+    return RelaySettings(
+        describer.base_url, describer.api_key, generator.api_key, generator.base_url
+    )

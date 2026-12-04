@@ -22,9 +22,20 @@ CONFIGS = Path(__file__).resolve().parents[1] / "configs"
 BASELINE = CONFIGS / "exp1_baseline.yaml"
 SHORT = CONFIGS / "exp2_short_prompt.yaml"
 EXPECTED_FIELDS = {
-    "exp_id", "sample_id", "category", "modality", "round", "describer",
-    "generator", "prompt_mode", "system_prompt", "description", "media_file",
-    "elapsed_describer_sec", "elapsed_generator_sec", "created_at",
+    "exp_id",
+    "sample_id",
+    "category",
+    "modality",
+    "round",
+    "describer",
+    "generator",
+    "prompt_mode",
+    "system_prompt",
+    "description",
+    "media_file",
+    "elapsed_describer_sec",
+    "elapsed_generator_sec",
+    "created_at",
 }
 
 
@@ -50,7 +61,9 @@ class FakeRelay:
         assert request.url.host == "media.example"
         assert "authorization" not in request.headers
         self.calls.append(("GET", None))
-        return httpx.Response(self.download_status, content=self.images[0], headers=self.download_headers)
+        return httpx.Response(
+            self.download_status, content=self.images[0], headers=self.download_headers
+        )
 
     def __call__(self, request):
         data = json.loads(request.content)
@@ -118,13 +131,30 @@ def contrast_case(run_local, monkeypatch):
         if request.method == "GET":
             return gateway.get_media(request)
         result = gateway(request)
-        return httpx.Response(result.status_code, content=result.content, headers={"x-request-id": "generation-42"})
+        return httpx.Response(
+            result.status_code, content=result.content, headers={"x-request-id": "generation-42"}
+        )
 
-    monkeypatch.setattr(contrast.ImageRelay, "__init__", lambda self, settings: init(self, settings, httpx.MockTransport(handle)))
+    monkeypatch.setattr(
+        contrast.ImageRelay,
+        "__init__",
+        lambda self, settings: init(self, settings, httpx.MockTransport(handle)),
+    )
 
     def invoke(entry=cli.main, group="exp3a_vlm_terra", rounds=1, extra=()):
-        return entry(["--config", str(CONFIGS / f"{group}.yaml"), "--baseline-config", str(BASELINE),
-                      "--sample", "poster_01", "--max-rounds", str(rounds), *extra])
+        return entry(
+            [
+                "--config",
+                str(CONFIGS / f"{group}.yaml"),
+                "--baseline-config",
+                str(BASELINE),
+                "--sample",
+                "poster_01",
+                "--max-rounds",
+                str(rounds),
+                *extra,
+            ]
+        )
 
     return invoke, gateway
 
@@ -149,14 +179,21 @@ def test_current_config_matrix_and_pairing():
 def test_openrouter_flux_pilot(contrast_case):
     run, relay = contrast_case
     with Path(".env").open("a", encoding="utf-8") as stream:
-        stream.write("RELAY_3B_DESCRIBER_BASE_URL=https://reader.example/v1\n"
-                     "RELAY_3B_DESCRIBER_API_KEY=mock-reader\n"
-                     "RELAY_3B_GENERATOR_BASE_URL=https://openrouter.ai/api/v1\n"
-                     "RELAY_3B_GENERATOR_API_KEY=mock-flux\n")
+        stream.write(
+            "RELAY_3B_DESCRIBER_BASE_URL=https://reader.example/v1\n"
+            "RELAY_3B_DESCRIBER_API_KEY=mock-reader\n"
+            "RELAY_3B_GENERATOR_BASE_URL=https://openrouter.ai/api/v1\n"
+            "RELAY_3B_GENERATOR_API_KEY=mock-flux\n"
+        )
     assert run(group="exp3b_t2i_flux") == 0
-    assert relay.calls[-1] == ("/api/v1/images", {
-        "model": "black-forest-labs/flux.2-pro", "prompt": relay.description, "aspect_ratio": "1:1",
-    })
+    assert relay.calls[-1] == (
+        "/api/v1/images",
+        {
+            "model": "black-forest-labs/flux.2-pro",
+            "prompt": relay.description,
+            "aspect_ratio": "1:1",
+        },
+    )
     assert relay.authorization_headers == ["Bearer mock-reader", "Bearer mock-flux"]
 
 
@@ -175,13 +212,21 @@ def test_separate_3b_credentials_stay_with_3b(tmp_path):
     with env.open("a", encoding="utf-8") as stream:
         stream.write("RELAY_3B_GENERATOR_API_KEY=mock-flux\n")
     scoped = load_relay_settings(env, "exp3b_t2i_flux")
-    assert (scoped.base_url, scoped.describer_api_key) == ("https://sonnet.example/v1", "mock-sonnet")
-    assert (scoped.generator_base_url, scoped.generator_api_key) == ("https://flux.example/v1", "mock-flux")
+    assert (scoped.base_url, scoped.describer_api_key) == (
+        "https://sonnet.example/v1",
+        "mock-sonnet",
+    )
+    assert (scoped.generator_base_url, scoped.generator_api_key) == (
+        "https://flux.example/v1",
+        "mock-flux",
+    )
 
 
 def test_invalid_config_and_missing_key(tmp_path):
     config = tmp_path / "invalid.yaml"
-    config.write_text(BASELINE.read_text(encoding="utf-8").replace("rounds: 5", "rounds: true"), encoding="utf-8")
+    config.write_text(
+        BASELINE.read_text(encoding="utf-8").replace("rounds: 5", "rounds: true"), encoding="utf-8"
+    )
     with pytest.raises(ValueError, match="rounds"):
         load_config(config)
     with pytest.raises(ValueError, match="RELAY_BASE_URL"):
@@ -205,7 +250,8 @@ def test_3a_with_two_gateways(contrast_case):
         "RELAY_DESCRIBER_BASE_URL=https://reader.example/v1\n"
         "RELAY_GENERATOR_BASE_URL=https://artist.example/v1\n"
         "RELAY_DESCRIBER_API_KEY=mock-reader\n"
-        "RELAY_GENERATOR_API_KEY=mock-artist\n", encoding="utf-8",
+        "RELAY_GENERATOR_API_KEY=mock-artist\n",
+        encoding="utf-8",
     )
     assert run(group="exp3a_vlm_terra") == 0
     assert relay.request_hosts == ["reader.example", "artist.example"]
@@ -213,15 +259,23 @@ def test_3a_with_two_gateways(contrast_case):
     describe, generate = relay.calls
     assert describe[0] == "/v1/chat/completions" and describe[1]["model"] == "gpt-6.1-terra"
     assert describe[1]["messages"][1]["content"][1]["type"] == "image_url"
-    assert generate == ("/v1/images/generations", {
-        "model": "gpt-image-2.6-sunburst", "prompt": relay.description, "n": 1, "size": "1024x1024",
-    })
+    assert generate == (
+        "/v1/images/generations",
+        {
+            "model": "gpt-image-2.6-sunburst",
+            "prompt": relay.description,
+            "n": 1,
+            "size": "1024x1024",
+        },
+    )
 
 
 def test_shared_token_is_not_forwarded_to_second_gateway(run_local):
     run, relay, _ = run_local
     with Path(".env").open("a", encoding="utf-8") as env_file:
-        env_file.write("RELAY_GENERATOR_BASE_URL=https://artist.example/v1\nRELAY_DESCRIBER_API_KEY=mock-reader\n")
+        env_file.write(
+            "RELAY_GENERATOR_BASE_URL=https://artist.example/v1\nRELAY_DESCRIBER_API_KEY=mock-reader\n"
+        )
     assert run() == 1
     assert not relay.calls
 
@@ -249,8 +303,10 @@ def test_round_archive_previous_image_and_resume(run_local):
     assert all(original[key] is None for key in ("describer", "generator", "description"))
 
     assert [path for path, _ in relay.calls] == [
-        "/v1/chat/completions", "/v1/images/generations",
-        "/v1/chat/completions", "/v1/images/generations",
+        "/v1/chat/completions",
+        "/v1/images/generations",
+        "/v1/chat/completions",
+        "/v1/images/generations",
     ]
     assert relay.authorization_headers == ["Bearer test-only-key"] * 4
     for i in (1, 2):
@@ -262,11 +318,16 @@ def test_round_archive_previous_image_and_resume(run_local):
         request = relay.calls[(i - 1) * 2][1]
         assert request["temperature"] == 0.2 and request["max_tokens"] == 600
         image_url = request["messages"][1]["content"][1]["image_url"]["url"]
-        assert b64decode(image_url.split(",", 1)[1]) == (
-            path / f"round_{i - 1:02d}/image.png"
-        ).read_bytes()
+        assert (
+            b64decode(image_url.split(",", 1)[1])
+            == (path / f"round_{i - 1:02d}/image.png").read_bytes()
+        )
         generated = relay.calls[(i - 1) * 2 + 1][1]
-        assert generated["prompt"] == metadata["description"] == (folder / "description.txt").read_text(encoding="utf-8")
+        assert (
+            generated["prompt"]
+            == metadata["description"]
+            == (folder / "description.txt").read_text(encoding="utf-8")
+        )
         assert generated["size"] == "1024x1024" and generated["n"] == 1
         assert is_round_complete(folder)
     assert run(rounds=2) == 0
@@ -275,12 +336,15 @@ def test_round_archive_previous_image_and_resume(run_local):
     assert run("--verify", rounds=2) == 0
 
 
-@pytest.mark.parametrize("broken_file,content", [
-    ("description.txt", None),
-    ("image.png", None),
-    ("image.png", b"broken"),
-    ("metadata.json", b"{}"),
-])
+@pytest.mark.parametrize(
+    "broken_file,content",
+    [
+        ("description.txt", None),
+        ("image.png", None),
+        ("image.png", b"broken"),
+        ("metadata.json", b"{}"),
+    ],
+)
 def test_broken_round_replays_suffix(run_local, broken_file, content):
     run, relay, _ = run_local
     assert run(rounds=2) == 0
@@ -298,16 +362,19 @@ def test_broken_round_replays_suffix(run_local, broken_file, content):
     assert list(Path("runs/.image_pipeline/exp1_baseline/recovery/poster_01").glob("*/round_02"))
 
 
-@pytest.mark.parametrize("scenario,message,expected_calls", [
-    ("empty", "空描述", 1),
-    ("overlong", "不超过 30 个字符", 1),
-    ("overlong-mixed", "不超过 30 个字符", 1),
-    ("status", "HTTP 503", 2),
-    ("other-success-status", "HTTP 201", 2),
-    ("broken-data", "无法解码", 2),
-    ("bad-base64", "无效 Base64", 2),
-    ("bad-download", "HTTP 404", 3),
-])
+@pytest.mark.parametrize(
+    "scenario,message,expected_calls",
+    [
+        ("empty", "空描述", 1),
+        ("overlong", "不超过 30 个字符", 1),
+        ("overlong-mixed", "不超过 30 个字符", 1),
+        ("status", "HTTP 503", 2),
+        ("other-success-status", "HTTP 201", 2),
+        ("broken-data", "无法解码", 2),
+        ("bad-base64", "无效 Base64", 2),
+        ("bad-download", "HTTP 404", 3),
+    ],
+)
 def test_failed_requests_leave_no_round(run_local, capsys, scenario, message, expected_calls):
     run, relay, _ = run_local
     config = BASELINE
@@ -366,7 +433,9 @@ def test_changed_recipe_or_origin_stops_before_new_requests(run_local):
     run, relay, original = run_local
     assert run() == 0
     updated = Path("changed.yaml")
-    updated.write_text(BASELINE.read_text(encoding="utf-8").replace("120 至 180", "100 至 120"), encoding="utf-8")
+    updated.write_text(
+        BASELINE.read_text(encoding="utf-8").replace("120 至 180", "100 至 120"), encoding="utf-8"
+    )
     assert run(config=updated, rounds=2) == 1
     original.write_bytes(picture("purple"))
     assert run(rounds=2) == 1
@@ -382,7 +451,9 @@ def test_transferred_experiment_checks_snapshot_before_resuming(run_local, capsy
     assert run("--runs-dir", "transferred", "--verify") == 0
 
     changed = Path("changed.yaml")
-    changed.write_text(BASELINE.read_text(encoding="utf-8").replace("120 至 180", "100 至 120"), encoding="utf-8")
+    changed.write_text(
+        BASELINE.read_text(encoding="utf-8").replace("120 至 180", "100 至 120"), encoding="utf-8"
+    )
     assert run("--runs-dir", "transferred", "--verify", config=changed) == 1
     assert run("--runs-dir", "transferred", config=changed, rounds=2) == 1
     assert "实验参数已变化" in capsys.readouterr().err
@@ -422,6 +493,7 @@ def test_mock_full_matrix(tmp_path, run_local, config, expected):
     assert len(relay.calls) == expected * 5 * 2
     assert cli.main([*command, "--verify"]) == 0
     assert len(relay.calls) == expected * 5 * 2
+
 
 def test_contrast_entries_share_lock_and_skip_completed_round(contrast_case, monkeypatch):
     run, gateway = contrast_case
@@ -464,7 +536,9 @@ def test_contrast_pending_blocks_other_entry(contrast_case, monkeypatch):
     assert len(gateway.calls) == 2
 
 
-@pytest.mark.parametrize("status,download_id", [(404, "download-17"), (200, "download-17"), (404, None)])
+@pytest.mark.parametrize(
+    "status,download_id", [(404, "download-17"), (200, "download-17"), (404, None)]
+)
 def test_image_download_failure_tracks_both_requests(contrast_case, status, download_id):
     run, gateway = contrast_case
     gateway.response_kind = "url"
@@ -473,7 +547,9 @@ def test_image_download_failure_tracks_both_requests(contrast_case, status, down
     if download_id:
         gateway.download_headers = {"x-request-id": download_id}
     assert run(contrast.main) == 1
-    record = json.loads(Path("runs/.role2/exp3a_vlm_terra/failures.jsonl").read_text(encoding="utf-8"))
+    record = json.loads(
+        Path("runs/.role2/exp3a_vlm_terra/failures.jsonl").read_text(encoding="utf-8")
+    )
     assert record["stage"] == ("image_decode" if status == 200 else "image_download")
     assert record["http_status"] == status
     assert record["request_id"] == record["download_request_id"] == download_id
@@ -487,16 +563,21 @@ def test_contrast_station_identity_and_offline_verify(contrast_case, group):
     run, gateway = contrast_case
     assert run(group=group) == 0
     env = Path(".env")
-    env.write_text("RELAY_BASE_URL=https://RELAY.example:443/v1/\nRELAY_API_KEY=rotated\n", encoding="utf-8")
+    env.write_text(
+        "RELAY_BASE_URL=https://RELAY.example:443/v1/\nRELAY_API_KEY=rotated\n", encoding="utf-8"
+    )
     assert run(group=group, rounds=2) == 0
     snapshot = Path("runs") / group / "experiment_config.json"
     recipe = json.loads(snapshot.read_text(encoding="utf-8"))
     ids = recipe.pop("relay_sites")
     assert set(ids) == {"describer", "generator"} and all(len(v) == 64 for v in ids.values())
     for stage in ("DESCRIBER", "GENERATOR"):
-        env.write_text("RELAY_BASE_URL=https://relay.example/v1\n"
-                       "RELAY_DESCRIBER_API_KEY=one\nRELAY_GENERATOR_API_KEY=two\n"
-                       f"RELAY_{stage}_BASE_URL=https://other.example/v1\n", encoding="utf-8")
+        env.write_text(
+            "RELAY_BASE_URL=https://relay.example/v1\n"
+            "RELAY_DESCRIBER_API_KEY=one\nRELAY_GENERATOR_API_KEY=two\n"
+            f"RELAY_{stage}_BASE_URL=https://other.example/v1\n",
+            encoding="utf-8",
+        )
         assert run(group=group, rounds=3) == 1
         assert len(gateway.calls) == 4
     env.unlink()
@@ -506,6 +587,7 @@ def test_contrast_station_identity_and_offline_verify(contrast_case, group):
     env.write_text("RELAY_BASE_URL=https://relay.example/v1\nRELAY_API_KEY=one\n", encoding="utf-8")
     assert run(group=group, rounds=3) == 1
     assert len(gateway.calls) == 4
+
 
 def test_legacy_pending_refuses_site_adoption(contrast_case):
     run, gateway = contrast_case

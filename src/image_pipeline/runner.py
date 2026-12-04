@@ -22,9 +22,20 @@ SHORT_DESCRIPTION_LIMIT = 30
 EXPERIMENT_CONFIG_FILE = "experiment_config.json"
 METADATA_FIELDS = frozenset(
     {
-        "exp_id", "sample_id", "category", "modality", "round",
-        "describer", "generator", "prompt_mode", "system_prompt", "description",
-        "media_file", "elapsed_describer_sec", "elapsed_generator_sec", "created_at",
+        "exp_id",
+        "sample_id",
+        "category",
+        "modality",
+        "round",
+        "describer",
+        "generator",
+        "prompt_mode",
+        "system_prompt",
+        "description",
+        "media_file",
+        "elapsed_describer_sec",
+        "elapsed_generator_sec",
+        "created_at",
     }
 )
 
@@ -42,11 +53,11 @@ def _valid_description(text: str, prompt_mode: str) -> bool:
         return False
     if prompt_mode == "short":
         count = sum(
-            not char.isspace() and not unicodedata.category(char).startswith("P")
-            for char in text
+            not char.isspace() and not unicodedata.category(char).startswith("P") for char in text
         )
         return count <= SHORT_DESCRIPTION_LIMIT and any(
-            char == "〇" or unicodedata.name(char, "").startswith(
+            char == "〇"
+            or unicodedata.name(char, "").startswith(
                 ("CJK UNIFIED IDEOGRAPH", "CJK COMPATIBILITY IDEOGRAPH")
             )
             for char in text
@@ -227,7 +238,8 @@ def _archive_round(
 
 def _recover_from(sample_dir: Path, first: int, state_dir: Path) -> None:
     later_rounds = [
-        path for number in range(5, first - 1, -1)
+        path
+        for number in range(5, first - 1, -1)
         if (path := _round_path(sample_dir, number)).exists()
     ]
     if not later_rounds:
@@ -305,7 +317,11 @@ def verify_experiment(
                 raise ValueError(f"{sample_dir}: 存在配置外的轮次 {sorted(unexpected)}")
     if samples == config.samples:
         expected = {sample.sample_id for sample in samples}
-        actual = {path.name for path in exp_dir.iterdir() if path.is_dir() and not path.name.startswith(".")}
+        actual = {
+            path.name
+            for path in exp_dir.iterdir()
+            if path.is_dir() and not path.name.startswith(".")
+        }
         if unexpected := actual - expected:
             raise ValueError(f"{exp_dir}: 存在配置外的样本 {sorted(unexpected)}")
     print(f"{config.exp_id} 通过归档校验，{len(samples)} 个样本，各 {limit + 1} 轮（含第 0 轮）")

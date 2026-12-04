@@ -56,8 +56,13 @@ class RelayClient:
         )
         self.generator = self.describer
         generator_url = settings.generator_base_url or settings.base_url
-        if (generator_url, settings.generator_api_key) != (settings.base_url, settings.describer_api_key):
-            self.generator = self.describer.with_options(base_url=generator_url, api_key=settings.generator_api_key)
+        if (generator_url, settings.generator_api_key) != (
+            settings.base_url,
+            settings.describer_api_key,
+        ):
+            self.generator = self.describer.with_options(
+                base_url=generator_url, api_key=settings.generator_api_key
+            )
 
     def close(self) -> None:
         # 两个 SDK 客户端复用同一 HTTP 连接池。
@@ -113,7 +118,15 @@ class RelayClient:
             image = png_bytes(raw)
         except Base64Error:
             raise RelayError(f"图像生成 {model} 返回无效 Base64") from None
-        except (APIError, httpx.HTTPError, httpx.InvalidURL, AttributeError, IndexError, TypeError, ValueError) as error:
+        except (
+            APIError,
+            httpx.HTTPError,
+            httpx.InvalidURL,
+            AttributeError,
+            IndexError,
+            TypeError,
+            ValueError,
+        ) as error:
             raise _request_error("图像生成或下载", model, error) from None
         output_path.write_bytes(image)
 

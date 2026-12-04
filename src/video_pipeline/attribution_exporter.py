@@ -13,10 +13,21 @@ from .prepare_videos import validate_video
 
 EXPERIMENTS = ("exp1_baseline", *sorted(IMAGE_GROUPS), VIDEO_GROUP)
 COLUMNS = (
-    "exp_id", "sample_id", "category", "round", "feature_type", "loss_stage", "evidence_summary",
+    "exp_id",
+    "sample_id",
+    "category",
+    "round",
+    "feature_type",
+    "loss_stage",
+    "evidence_summary",
 )
 FEATURES = {
-    "object_category", "object_count", "color_tone", "spatial_layout", "text_content", "motion_trajectory",
+    "object_category",
+    "object_count",
+    "color_tone",
+    "spatial_layout",
+    "text_content",
+    "motion_trajectory",
 }
 STAGES = {"describer_omission", "generator_deviation", "hallucination_amplification"}
 
@@ -43,7 +54,11 @@ def scan(root: Path, selected: set[str] | None = None) -> list[Evidence]:
         validate = validate_video if is_video else validate_image
         for sample_dir in sorted(directory.iterdir()):
             sample_id = sample_dir.name
-            if not sample_dir.is_dir() or sample_id.startswith(".") or (selected and sample_id not in selected):
+            if (
+                not sample_dir.is_dir()
+                or sample_id.startswith(".")
+                or (selected and sample_id not in selected)
+            ):
                 continue
             previous = None
             category = "action_video" if is_video else sample_id.rsplit("_", 1)[0]
@@ -53,8 +68,11 @@ def scan(root: Path, selected: set[str] | None = None) -> list[Evidence]:
                     raise ValueError(f"{path}: 目录不符合轮次契约")
                 number = int(path.name[-2:])
                 expected = {
-                    "exp_id": exp_id, "sample_id": sample_id, "round": number,
-                    "category": category, "modality": modality,
+                    "exp_id": exp_id,
+                    "sample_id": sample_id,
+                    "round": number,
+                    "category": category,
+                    "modality": modality,
                 }
                 record = read_round(path, validate, expected)
                 media = path / record["media_file"]
@@ -63,7 +81,17 @@ def scan(root: Path, selected: set[str] | None = None) -> list[Evidence]:
                     continue
                 if previous is None or previous.parent.name != f"round_{number - 1:02d}":
                     raise ValueError(f"{path}: 缺少可回查的上一轮媒体")
-                rows.append(Evidence(exp_id, sample_id, category, number, previous, path / "description.txt", media))
+                rows.append(
+                    Evidence(
+                        exp_id,
+                        sample_id,
+                        category,
+                        number,
+                        previous,
+                        path / "description.txt",
+                        media,
+                    )
+                )
                 previous = media
     return rows
 
@@ -90,11 +118,16 @@ def export_review(rows: list[Evidence], markdown: Path, page: Path) -> None:
             left, right = f"[播放上一轮]({before})", f"[播放本轮]({after})"
         else:
             left, right = f"![上一轮]({before})", f"![本轮]({after})"
-        lines.extend([
-            f"## {label}", "",
-            "| 上一轮媒体 | 本轮描述 | 本轮媒体 |", "| --- | --- | --- |",
-            f"| {left} | {text} [查看原文]({link(row.description, markdown)}) | {right} |", "",
-        ])
+        lines.extend(
+            [
+                f"## {label}",
+                "",
+                "| 上一轮媒体 | 本轮描述 | 本轮媒体 |",
+                "| --- | --- | --- |",
+                f"| {left} | {text} [查看原文]({link(row.description, markdown)}) | {right} |",
+                "",
+            ]
+        )
 
         def display(path):
             url = escape(link(path, page), quote=True)
@@ -103,7 +136,7 @@ def export_review(rows: list[Evidence], markdown: Path, page: Path) -> None:
             return f'<a href="{url}"><img src="{url}" alt="第 {path.parent.name[-2:]} 轮" loading="lazy"></a>'
 
         sections.append(
-            f"<section><h2>{escape(label)}</h2><div class=\"evidence\">"
+            f'<section><h2>{escape(label)}</h2><div class="evidence">'
             f"<div><h3>上一轮媒体</h3>{display(row.previous)}</div>"
             f"<div><h3>本轮描述</h3><p>{escape(description)}</p>"
             f'<a href="{escape(link(row.description, page), quote=True)}">查看原文</a></div>'
@@ -133,7 +166,9 @@ def validate_csv(source: Path, evidence: list[Evidence], minimum: int = 40) -> l
         if reader.fieldnames != list(COLUMNS):
             raise ValueError(f"{source}: CSV 表头须与七字段契约一致")
         for row in reader:
-            if None in row or any(not isinstance(value, str) or not value.strip() for value in row.values()):
+            if None in row or any(
+                not isinstance(value, str) or not value.strip() for value in row.values()
+            ):
                 raise ValueError(f"{source}:{reader.line_num}: 字段缺失或为空")
             row = {key: value.strip() for key, value in row.items()}
             key = tuple(row[column] for column in COLUMNS[:4])
@@ -174,7 +209,9 @@ def main(argv=None):
     parser.add_argument("--sample", action="append")
     parser.add_argument("--review-dir", type=Path, default=Path("outputs/attribution"))
     parser.add_argument("--annotations", type=Path, help="人工核对后的七字段 CSV")
-    parser.add_argument("--csv-out", type=Path, default=Path("outputs/tables/error_attribution.csv"))
+    parser.add_argument(
+        "--csv-out", type=Path, default=Path("outputs/tables/error_attribution.csv")
+    )
     args = parser.parse_args(argv)
     if args.sample and args.annotations:
         parser.error("导出正式 CSV 时须扫描全部样本")

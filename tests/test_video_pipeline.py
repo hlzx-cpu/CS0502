@@ -25,19 +25,30 @@ SETTINGS = RelaySettings("https://relay.example/v1", "mock-describer", "mock-gen
 # 此处路径和请求格式仅服务模拟测试。
 PROFILE = {
     "describe": {
-        "path": "/mock/describe", "method": "POST",
-        "body": {"model": "{{model}}", "prompt": "{{system_prompt}}\n{{user_prompt}}",
-                 "video": "{{video_data_url}}", "thinking": "{{thinking_level}}"},
+        "path": "/mock/describe",
+        "method": "POST",
+        "body": {
+            "model": "{{model}}",
+            "prompt": "{{system_prompt}}\n{{user_prompt}}",
+            "video": "{{video_data_url}}",
+            "thinking": "{{thinking_level}}",
+        },
         "description_field": "result.0.text",
     },
     "submit": {
-        "path": "/mock/generate", "method": "POST",
-        "body": {"model": "{{model}}", "prompt": "{{description}}"}, "task_id_field": "data.id",
+        "path": "/mock/generate",
+        "method": "POST",
+        "body": {"model": "{{model}}", "prompt": "{{description}}"},
+        "task_id_field": "data.id",
     },
     "poll": {
-        "path": "/mock/tasks/{{task_id}}", "method": "GET",
-        "status_field": "data.state", "download_url_field": "data.video_url",
-        "pending": ["queued"], "success": ["ready"], "failure": ["failed"],
+        "path": "/mock/tasks/{{task_id}}",
+        "method": "GET",
+        "status_field": "data.state",
+        "download_url_field": "data.video_url",
+        "pending": ["queued"],
+        "success": ["ready"],
+        "failure": ["failed"],
     },
 }
 
@@ -77,18 +88,30 @@ class MockVideoGateway:
             return httpx.Response(200, json={"result": [{"text": "镜头中的人物抬手，再放下。"}]})
         if path == "/v1/mock/generate":
             assert request.headers["Authorization"] == "Bearer mock-generator"
-            assert json.loads(request.content) == {"model": "wan-3.0", "prompt": "镜头中的人物抬手，再放下。"}
-            return httpx.Response(self.submit_status, headers={"x-request-id": "req-submit"},
-                                  json={"data": {"id": "task-1"}})
+            assert json.loads(request.content) == {
+                "model": "wan-3.0",
+                "prompt": "镜头中的人物抬手，再放下。",
+            }
+            return httpx.Response(
+                self.submit_status,
+                headers={"x-request-id": "req-submit"},
+                json={"data": {"id": "task-1"}},
+            )
         if path == "/v1/mock/tasks/task-1":
             assert request.headers["Authorization"] == "Bearer mock-generator"
             state = self.forced_status or ("queued" if self.queue else "ready")
             self.queue = max(0, self.queue - 1)
-            return httpx.Response(200, headers={"x-request-id": "req-poll"}, json={
-                "data": {"state": state, "video_url": "https://media.example/output.mp4"},
-            })
+            return httpx.Response(
+                200,
+                headers={"x-request-id": "req-poll"},
+                json={
+                    "data": {"state": state, "video_url": "https://media.example/output.mp4"},
+                },
+            )
         assert path == "/output.mp4" and "Authorization" not in request.headers
-        return httpx.Response(self.download_status, content=self.raw, headers={"x-request-id": "req-media"})
+        return httpx.Response(
+            self.download_status, content=self.raw, headers={"x-request-id": "req-media"}
+        )
 
 
 @pytest.fixture
@@ -100,9 +123,20 @@ def video_case(tmp_path, clip):
     gateway = MockVideoGateway(clip)
 
     def run(max_seconds=0.2, limit=1, endpoints=SETTINGS, **recovery):
-        with video_runner.VideoRelay(endpoints, video_runner.load_profile(profile), httpx.MockTransport(gateway)) as relay:
-            video_runner.run(settings, settings.samples[:1], limit, clip.parent, runs, relay,
-                             max_seconds=max_seconds, interval=0.01, **recovery)
+        with video_runner.VideoRelay(
+            endpoints, video_runner.load_profile(profile), httpx.MockTransport(gateway)
+        ) as relay:
+            video_runner.run(
+                settings,
+                settings.samples[:1],
+                limit,
+                clip.parent,
+                runs,
+                relay,
+                max_seconds=max_seconds,
+                interval=0.01,
+                **recovery,
+            )
 
     return run, runs, gateway
 
@@ -111,8 +145,11 @@ def test_async_video_flow_and_completed_resume(video_case, clip):
     run, runs, relay = video_case
     run(limit=3)
     assert relay.calls[:5] == [
-        "/v1/mock/describe", "/v1/mock/generate", "/v1/mock/tasks/task-1",
-        "/v1/mock/tasks/task-1", "/output.mp4",
+        "/v1/mock/describe",
+        "/v1/mock/generate",
+        "/v1/mock/tasks/task-1",
+        "/v1/mock/tasks/task-1",
+        "/output.mp4",
     ]
     sample = runs / "exp4_video/action_01_wave"
     assert read_json(sample / "round_00/metadata.json")["generator"] is None
@@ -124,8 +161,20 @@ def test_async_video_flow_and_completed_resume(video_case, clip):
     total = len(relay.calls)
     run(limit=3)
     assert len(relay.calls) == total
-    assert video_runner.main(["--verify", "--config", str(CONFIGS / "exp4_video.yaml"), "--sample",
-                              "action_01_wave", "--runs-dir", str(runs)]) == 0
+    assert (
+        video_runner.main(
+            [
+                "--verify",
+                "--config",
+                str(CONFIGS / "exp4_video.yaml"),
+                "--sample",
+                "action_01_wave",
+                "--runs-dir",
+                str(runs),
+            ]
+        )
+        == 0
+    )
 
 
 def test_native_video_description_sends_clip_bytes(clip):
@@ -135,7 +184,11 @@ def test_native_video_description_sends_clip_bytes(clip):
         assert b64decode(data["data"], validate=True) == clip.read_bytes()
         return httpx.Response(200, json={"result": [{"text": "人物挥手。"}]})
 
-    body = {"contents": [{"parts": [{"inlineData": {"mimeType": "video/mp4", "data": "{{video_base64}}"}}]}]}
+    body = {
+        "contents": [
+            {"parts": [{"inlineData": {"mimeType": "video/mp4", "data": "{{video_base64}}"}}]}
+        ]
+    }
     profile = {**PROFILE, "describe": {**PROFILE["describe"], "body": body}}
     experiment = load_experiment(CONFIGS / "exp4_video.yaml", "video")
     with video_runner.VideoRelay(SETTINGS, profile, httpx.MockTransport(check_request)) as relay:
@@ -144,9 +197,15 @@ def test_native_video_description_sends_clip_bytes(clip):
 
 def test_dashscope_async_header_only_on_submission(tmp_path, clip):
     profile_path = tmp_path / "relay.yaml"
-    profile_path.write_text(yaml.safe_dump({
-        **PROFILE, "submit": {**PROFILE["submit"], "dashscope_async": True},
-    }), encoding="utf-8")
+    profile_path.write_text(
+        yaml.safe_dump(
+            {
+                **PROFILE,
+                "submit": {**PROFILE["submit"], "dashscope_async": True},
+            }
+        ),
+        encoding="utf-8",
+    )
     gateway = MockVideoGateway(clip)
 
     def handle(request):
@@ -155,8 +214,18 @@ def test_dashscope_async_header_only_on_submission(tmp_path, clip):
         return gateway(request)
 
     experiment = load_experiment(CONFIGS / "exp4_video.yaml", "video")
-    with video_runner.VideoRelay(SETTINGS, video_runner.load_profile(profile_path), httpx.MockTransport(handle)) as relay:
-        video_runner.run(experiment, experiment.samples[:1], 1, clip.parent, tmp_path / "runs", relay, interval=0.01)
+    with video_runner.VideoRelay(
+        SETTINGS, video_runner.load_profile(profile_path), httpx.MockTransport(handle)
+    ) as relay:
+        video_runner.run(
+            experiment,
+            experiment.samples[:1],
+            1,
+            clip.parent,
+            tmp_path / "runs",
+            relay,
+            interval=0.01,
+        )
     assert gateway.calls.count("/v1/mock/generate") == 1
 
 
@@ -169,14 +238,24 @@ def test_poll_timeout_resumes_existing_task(video_case):
     assert read_json(pending)["task_id"] == "task-1"
     failure_log = pending.parents[2] / "failures.jsonl"
     failure = json.loads(failure_log.read_text(encoding="utf-8"))
-    assert (failure["exp_id"], failure["sample_id"], failure["round"]) == ("exp4_video", "action_01_wave", 1)
-    assert (failure["stage"], failure["http_status"], failure["request_id"]) == ("video_poll", 200, "req-poll")
+    assert (failure["exp_id"], failure["sample_id"], failure["round"]) == (
+        "exp4_video",
+        "action_01_wave",
+        1,
+    )
+    assert (failure["stage"], failure["http_status"], failure["request_id"]) == (
+        "video_poll",
+        200,
+        "req-poll",
+    )
     relay.forced_status = "ready"
     run()
     assert relay.calls.count("/v1/mock/generate") == relay.calls.count("/v1/mock/describe") == 1
 
 
-@pytest.mark.parametrize("mode,stage", [("404", "video_download"), ("invalid media", "video_decode")])
+@pytest.mark.parametrize(
+    "mode,stage", [("404", "video_download"), ("invalid media", "video_decode")]
+)
 def test_download_or_decode_failure_does_not_resubmit(video_case, mode, stage):
     run, runs, relay = video_case
     raw = relay.raw
@@ -188,7 +267,9 @@ def test_download_or_decode_failure_does_not_resubmit(video_case, mode, stage):
 
         def broken_download(self, request):
             if request.url.path == "/output.mp4":
-                return httpx.Response(200, content=b"not an mp4", headers={"x-request-id": "req-media"})
+                return httpx.Response(
+                    200, content=b"not an mp4", headers={"x-request-id": "req-media"}
+                )
             return original(self, request)
 
         with pytest.MonkeyPatch.context() as patch:
@@ -268,11 +349,21 @@ def test_independent_image_entry(tmp_path, response_kind, group):
     base = runs / "exp1_baseline/poster_01/round_00/image.png"
     base.parent.mkdir(parents=True)
     base.write_bytes(buffer.getvalue())
-    (runs / "exp1_baseline/experiment_config.json").write_text(json.dumps({
-        "describer": "claude-sonnet-5-5", "generator": "gpt-image-2.6-sunburst",
-        "system_prompt": experiment.system_prompt, "user_prompt": experiment.user_prompt,
-        "prompt_mode": "detailed", "temperature": 0.2, "max_tokens": 600, "image_size": "1024x1024",
-    }), encoding="utf-8")
+    (runs / "exp1_baseline/experiment_config.json").write_text(
+        json.dumps(
+            {
+                "describer": "claude-sonnet-5-5",
+                "generator": "gpt-image-2.6-sunburst",
+                "system_prompt": experiment.system_prompt,
+                "user_prompt": experiment.user_prompt,
+                "prompt_mode": "detailed",
+                "temperature": 0.2,
+                "max_tokens": 600,
+                "image_size": "1024x1024",
+            }
+        ),
+        encoding="utf-8",
+    )
     image_runner.check_pairing(experiment, (sample,), source.parents[1], runs)
     env_path = tmp_path / ".env"
     env_path.write_text(
@@ -287,13 +378,24 @@ def test_independent_image_entry(tmp_path, response_kind, group):
             return httpx.Response(200, content=buffer.getvalue())
         payload = json.loads(request.content)
         if request.url.path.endswith("/chat/completions"):
-            assert (request.url.host, request.headers["Authorization"]) == ("reader.example", "Bearer mock-reader")
+            assert (request.url.host, request.headers["Authorization"]) == (
+                "reader.example",
+                "Bearer mock-reader",
+            )
             assert payload["model"] == experiment.describer
             assert payload["messages"][0]["content"] == experiment.system_prompt
             assert payload["messages"][1]["content"][0]["text"] == experiment.user_prompt
             return httpx.Response(200, json={"choices": [{"message": {"content": "海报文字。"}}]})
-        assert (request.url.host, request.headers["Authorization"]) == ("artist.example", "Bearer mock-artist")
-        assert payload == {"model": experiment.generator, "prompt": "海报文字。", "n": 1, "size": "1024x1024"}
+        assert (request.url.host, request.headers["Authorization"]) == (
+            "artist.example",
+            "Bearer mock-artist",
+        )
+        assert payload == {
+            "model": experiment.generator,
+            "prompt": "海报文字。",
+            "n": 1,
+            "size": "1024x1024",
+        }
         image = {"b64_json": b64encode(buffer.getvalue()).decode("ascii")}
         if response_kind == "url":
             image = {"url": "https://media.example/result.png"}
@@ -304,9 +406,24 @@ def test_independent_image_entry(tmp_path, response_kind, group):
     output = runs / group / "poster_01"
     assert (output / "round_00/image.png").read_bytes() == base.read_bytes()
     assert read_json(output / "round_05/metadata.json")["generator"] == experiment.generator
-    assert image_runner.main(["--verify", "--sample", "poster_01", "--runs-dir", str(runs),
-                              "--baseline-runs", str(runs), "--config", str(CONFIGS / f"{group}.yaml"),
-                              "--baseline-config", str(CONFIGS / "exp1_baseline.yaml")]) == 0
+    assert (
+        image_runner.main(
+            [
+                "--verify",
+                "--sample",
+                "poster_01",
+                "--runs-dir",
+                str(runs),
+                "--baseline-runs",
+                str(runs),
+                "--config",
+                str(CONFIGS / f"{group}.yaml"),
+                "--baseline-config",
+                str(CONFIGS / "exp1_baseline.yaml"),
+            ]
+        )
+        == 0
+    )
     base.write_bytes(b"changed")
     with pytest.raises(ValueError):
         image_runner.check_pairing(experiment, (sample,), source.parents[1], runs)
@@ -319,15 +436,26 @@ def test_attribution_review_and_validation(video_case, tmp_path):
     assert [row.number for row in rows] == [1, 2]
     report = tmp_path / "review" / "review.html"
     attribution.export_review(rows, report.with_suffix(".md"), report)
-    assert '<video src="../runs/exp4_video/action_01_wave/round_00/video.mp4"' in report.read_text(encoding="utf-8")
+    assert '<video src="../runs/exp4_video/action_01_wave/round_00/video.mp4"' in report.read_text(
+        encoding="utf-8"
+    )
     annotations = tmp_path / "review.csv"
 
     def save_annotation(feature="motion_trajectory", number=1, category="action_video"):
         with annotations.open("w", newline="", encoding="utf-8") as stream:
             writer = csv.writer(stream)
             writer.writerow(attribution.COLUMNS)
-            writer.writerow(("exp4_video", "action_01_wave", category, number, feature,
-                             "generator_deviation", "仅用于校验格式的模拟条目"))
+            writer.writerow(
+                (
+                    "exp4_video",
+                    "action_01_wave",
+                    category,
+                    number,
+                    feature,
+                    "generator_deviation",
+                    "仅用于校验格式的模拟条目",
+                )
+            )
 
     save_annotation()
     assert len(attribution.validate_csv(annotations, rows, minimum=1)) == 1
@@ -339,6 +467,7 @@ def test_attribution_review_and_validation(video_case, tmp_path):
     save_annotation(number=3)
     with pytest.raises(ValueError, match="找不到"):
         attribution.validate_csv(annotations, rows, minimum=1)
+
 
 @pytest.mark.parametrize("changed", ["base_url", "generator_base_url"])
 def test_video_resume_binds_task_to_sites(video_case, changed):

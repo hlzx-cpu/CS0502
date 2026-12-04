@@ -12,7 +12,11 @@ class RelayEndpoint:
 
 
 def read_endpoints(
-    path: Path, *, video: bool = False, exp_id: str = "", allow_remote_http: bool = True,
+    path: Path,
+    *,
+    video: bool = False,
+    exp_id: str = "",
+    allow_remote_http: bool = True,
 ) -> tuple[RelayEndpoint, RelayEndpoint]:
     values = dotenv_values(path, interpolate=False)
     prefix = "VIDEO_RELAY" if video else "RELAY"
@@ -33,9 +37,17 @@ def read_endpoints(
         try:
             url = urlsplit(base_url)
             valid = (
-                url.scheme in ("http", "https") and url.hostname and url.username is None
-                and not url.query and not url.fragment and "\\" not in base_url
-                and (url.scheme == "https" or allow_remote_http or url.hostname in {"localhost", "127.0.0.1"})
+                url.scheme in ("http", "https")
+                and url.hostname
+                and url.username is None
+                and not url.query
+                and not url.fragment
+                and "\\" not in base_url
+                and (
+                    url.scheme == "https"
+                    or allow_remote_http
+                    or url.hostname in {"localhost", "127.0.0.1"}
+                )
             )
             if url.port == 0:
                 valid = False

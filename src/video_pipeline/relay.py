@@ -32,11 +32,15 @@ class RelaySettings:
 
 def load_settings(path: Path, video: bool = False, exp_id: str = "") -> RelaySettings:
     describer, generator = read_endpoints(path, video=video, exp_id=exp_id, allow_remote_http=False)
-    return RelaySettings(describer.base_url, describer.api_key, generator.api_key, generator.base_url)
+    return RelaySettings(
+        describer.base_url, describer.api_key, generator.api_key, generator.base_url
+    )
 
 
 class RelayError(RuntimeError):
-    def __init__(self, stage: str, reason: str, response: httpx.Response | None = None, *, terminal=False):
+    def __init__(
+        self, stage: str, reason: str, response: httpx.Response | None = None, *, terminal=False
+    ):
         self.stage = stage
         self.status = response.status_code if response is not None else None
         self.request_id = request_id(response)
@@ -65,9 +69,26 @@ class RelayHTTP:
     def __exit__(self, *_):
         self.client.close()
 
-    def request(self, stage, method, path, role, body=None, timeout=TIMEOUT, *,
-                auth_header="Authorization", auth_prefix="Bearer ", extra_headers=None):
-        if not path.startswith("/") or path.startswith("//") or "?" in path or "#" in path or "\\" in path:
+    def request(
+        self,
+        stage,
+        method,
+        path,
+        role,
+        body=None,
+        timeout=TIMEOUT,
+        *,
+        auth_header="Authorization",
+        auth_prefix="Bearer ",
+        extra_headers=None,
+    ):
+        if (
+            not path.startswith("/")
+            or path.startswith("//")
+            or "?" in path
+            or "#" in path
+            or "\\" in path
+        ):
             raise RelayError(stage, "接口路径必须是同一中转站下的相对路径")
         if role == "describer":
             base_url, key = self.settings.base_url, self.settings.describer_key
@@ -77,8 +98,12 @@ class RelayHTTP:
         else:
             raise ValueError("未知中转站角色")
         return self._send(
-            stage, method, base_url + path, timeout,
-            headers={**(extra_headers or {}), auth_header: auth_prefix + key}, json=body,
+            stage,
+            method,
+            base_url + path,
+            timeout,
+            headers={**(extra_headers or {}), auth_header: auth_prefix + key},
+            json=body,
         )
 
     def _send(self, stage, method, url, timeout, **kwargs):
@@ -95,7 +120,9 @@ class RelayHTTP:
     def download(self, url, stage, timeout=TIMEOUT):
         try:
             parsed = urlsplit(url)
-            valid = parsed.scheme in ("http", "https") and parsed.hostname and parsed.username is None
+            valid = (
+                parsed.scheme in ("http", "https") and parsed.hostname and parsed.username is None
+            )
         except (TypeError, ValueError):
             valid = False
         if not valid:
@@ -110,17 +137,30 @@ def json_payload(response: httpx.Response, stage: str):
         raise RelayError(stage, "响应不是有效 JSON", response) from None
 
 
-def record_failure(path: Path, exp_id: str, sample_id: str, number: int,
-                   error: RelayError, state: dict | None = None) -> None:
+def record_failure(
+    path: Path,
+    exp_id: str,
+    sample_id: str,
+    number: int,
+    error: RelayError,
+    state: dict | None = None,
+) -> None:
     row = {
-        "exp_id": exp_id, "sample_id": sample_id, "round": number,
-        "stage": error.stage, "http_status": error.status, "request_id": error.request_id,
+        "exp_id": exp_id,
+        "sample_id": sample_id,
+        "round": number,
+        "stage": error.stage,
+        "http_status": error.status,
+        "request_id": error.request_id,
         "local_request_id": (state or {}).get("local_request_id"),
         "task_id": (state or {}).get("task_id"),
-        "reason": str(error), "created_at": datetime.now(SHANGHAI).isoformat(timespec="seconds"),
+        "reason": str(error),
+        "created_at": datetime.now(SHANGHAI).isoformat(timespec="seconds"),
     }
     if error.stage in {"image_generate", "image_download", "image_decode"}:
         row["generation_request_id"] = error.generation_request_id
-        row["download_request_id"] = error.request_id if error.stage in {"image_download", "image_decode"} else None
+        row["download_request_id"] = (
+            error.request_id if error.stage in {"image_download", "image_decode"} else None
+        )
     with path.open("a", encoding="utf-8") as stream:
         stream.write(json.dumps(row, ensure_ascii=False) + "\n")

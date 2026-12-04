@@ -42,8 +42,13 @@ def validate_video(path: Path) -> None:
 def run_tool(executable: str, arguments: list[str]) -> str:
     try:
         result = subprocess.run(
-            [executable, *arguments], capture_output=True, text=True,
-            encoding="utf-8", errors="replace", timeout=TOOL_TIMEOUT, check=False,
+            [executable, *arguments],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=TOOL_TIMEOUT,
+            check=False,
         )
     except FileNotFoundError:
         raise ValueError(f"找不到工具 {executable}，请安装 FFmpeg 或指定可执行文件") from None
@@ -60,21 +65,58 @@ def prepare_video(source: Path, target: Path, ffmpeg: str, ffprobe: str, start: 
     target.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=target.parent) as working:
         staging = Path(working) / target.name
-        run_tool(ffmpeg, [
-            "-nostdin", "-hide_banner", "-loglevel", "error", "-xerror",
-            "-ss", str(start), "-i", str(source), "-map", "0:v:0", "-an",
-            "-vf", "fps=24,scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2,"
-                   "pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1",
-            "-t", str(CLIP_SECONDS), "-c:v", "libx264", "-pix_fmt", "yuv420p",
-            "-crf", "20", "-maxrate", "14M", "-bufsize", "14M", "-movflags", "+faststart",
-            str(staging),
-        ])
+        run_tool(
+            ffmpeg,
+            [
+                "-nostdin",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-xerror",
+                "-ss",
+                str(start),
+                "-i",
+                str(source),
+                "-map",
+                "0:v:0",
+                "-an",
+                "-vf",
+                "fps=24,scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+                "pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1",
+                "-t",
+                str(CLIP_SECONDS),
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-crf",
+                "20",
+                "-maxrate",
+                "14M",
+                "-bufsize",
+                "14M",
+                "-movflags",
+                "+faststart",
+                str(staging),
+            ],
+        )
         validate_video(staging)
-        result = json.loads(run_tool(ffprobe, [
-            "-v", "error", "-select_streams", "v:0", "-show_entries",
-            "stream=codec_name,width,height,avg_frame_rate,nb_frames:format=duration",
-            "-of", "json", str(staging),
-        ]))
+        result = json.loads(
+            run_tool(
+                ffprobe,
+                [
+                    "-v",
+                    "error",
+                    "-select_streams",
+                    "v:0",
+                    "-show_entries",
+                    "stream=codec_name,width,height,avg_frame_rate,nb_frames:format=duration",
+                    "-of",
+                    "json",
+                    str(staging),
+                ],
+            )
+        )
         stream = result["streams"][0]
         if (
             stream.get("codec_name") != "h264"
@@ -102,7 +144,11 @@ def main(argv=None) -> int:
     try:
         inputs = list(args.raw_dir.iterdir())
         for sample in (args.sample,) if args.sample else VIDEO_SAMPLES:
-            sources = [path for path in inputs if path.is_file() and path.stem == sample and path.suffix.lower() in RAW_SUFFIXES]
+            sources = [
+                path
+                for path in inputs
+                if path.is_file() and path.stem == sample and path.suffix.lower() in RAW_SUFFIXES
+            ]
             if len(sources) != 1:
                 raise ValueError(f"{args.raw_dir}: {sample} 需要恰好一个原始文件")
             target = args.assets_dir / f"{sample}.mp4"
