@@ -74,3 +74,9 @@ exp3b_t2i_flux,poster_02,poster,1,object_category,generator_deviation,首轮描�
 exp3b_t2i_flux,poster_02,poster,1,object_count,generator_deviation,原图吉他右侧有三条绿色声波弧线，第 1 轮描述明确写三条。生成图右侧出现四条弧线。
 exp3b_t2i_flux,poster_02,poster,2,color_tone,describer_omission,第 1 轮生成图主副标题是荧光绿。第 2 轮描述保留标题字样，遗漏标题颜色。第 2 轮两行标题改为橙黄色。
 exp3b_t2i_flux,poster_02,poster,4,object_count,describer_omission,第 3 轮可辨三条绿色声波线。第 4 轮描述把数量概括为数道，生成图在吉他两侧分别出现成组弧线，合计明显多于三条。
+exp4_video,action_01_wave,action_video,1,spatial_layout,describer_omission,原片背景有木门和置物架。第 1 轮描述只交代固定机位和室内半身画面。生成视频将这些背景元素简化为浅色纯墙。
+exp4_video,action_02_drink,action_video,1,object_category,describer_omission,原片桌面右侧铺着醒目的橙色桌垫。第 1 轮描述写到桌面和水杯，遗漏桌垫。生成视频只保留裸露的木纹桌面。
+exp4_video,action_02_drink,action_video,2,object_category,describer_omission,第 1 轮视频使用高直筒白杯。第 2 轮描述只写白色水杯，省略杯高和直筒外形。第 2 轮生成视频中杯子变短、杯身向下收窄，第 3 轮描述将其写成白色纸杯。
+exp4_video,action_03_point,action_video,2,spatial_layout,describer_omission,第 1 轮视频的白纸只占棕色门板的一小部分。第 2 轮描述保留白纸在木门上的位置，省略纸张与门板的大小关系。第 2 轮生成视频明显放大了纸面。
+exp4_video,action_03_point,action_video,3,motion_trajectory,generator_deviation,第 3 轮描述明确写结束时注视纸面。第 3 轮末帧食指仍靠着白纸底边，人物已经转头望向镜头。
+exp4_video,action_04_heart,action_video,1,spatial_layout,describer_omission,原片上缘裁到下巴附近。第 1 轮描述交代正面平视机位和胸前比心，遗漏画面上缘。生成视频露出完整头脸和头顶留白。
