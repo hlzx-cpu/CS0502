@@ -1,0 +1,76 @@
+exp_id,sample_id,category,round,feature_type,loss_stage,evidence_summary
+exp1_baseline,chart_01,chart,1,text_content,describer_omission,原图左轴以 10 为刻度间隔。第 1 轮描述给出 0 至 30 的范围，省略刻度间隔。第 1 轮图改为每 5 一格。
+exp1_baseline,chart_01,chart,3,text_content,describer_omission,第 2 轮图左轴最高标注 30。第 3 轮描述逐项转写柱顶数字，省略纵轴范围。第 3 轮图最高刻度变为 35，12 个柱顶数字仍保留。
+exp1_baseline,chart_02,chart,1,text_content,describer_omission,原图降水量右轴从 0 到 200，每 50 一格。第 1 轮描述写出轴名和单位，未转写刻度数字。第 1 轮图改为每 25 一格。
+exp1_baseline,chart_02,chart,3,spatial_layout,describer_omission,第 2 轮红线的 6 月点低于 7、8 月。第 3 轮描述概括为 6 至 8 月均约 32°C。生成图将这三个月画在同一高度。
+exp1_baseline,chart_02,chart,5,text_content,describer_omission,第 4 轮在折线数据点旁标出多处数值。第 5 轮描述给出轴名、刻度范围及少量代表数值，省略这些逐点标注。第 5 轮图移除了折线旁的数值标签。
+exp1_baseline,comic_01,comic,1,object_category,describer_omission,原图上格少年握一把收拢的蓝伞。第 1 轮描述只在下格提到蓝伞。第 1 轮图上格少年双手插袋，收拢的伞消失。
+exp1_baseline,comic_01,comic,1,object_category,describer_omission,原图少年在两格都戴圆框眼镜。第 1 轮描述列出雨衣和背包，省略眼镜。第 1 轮图中少年的圆框眼镜消失。
+exp1_baseline,comic_01,comic,2,spatial_layout,describer_omission,第 1 轮下格橘猫在左，少年在右。第 2 轮描述只写少年蹲下向猫伸手，省略左右位置。生成图中橘猫改到右侧。
+exp1_baseline,comic_01,comic,5,spatial_layout,generator_deviation,第 4 轮只在下格画猫。第 5 轮描述把猫放在下格与少年互动，生成图除下格外，还在上格长椅旁画了猫。
+exp1_baseline,comic_02,comic,1,color_tone,describer_omission,原图高楼之间有成片珊瑚粉晚霞。第 1 轮描述将粉色写作整体配色和灯笼颜色，未指出晚霞。第 1 轮图的高楼间转为冷色，只留下局部粉色霓虹。
+exp1_baseline,comic_02,comic,3,spatial_layout,describer_omission,第 2 轮的两盏粉色灯笼悬在左侧橙棚下。第 3 轮描述给出数量和颜色，省略位置。生成图把两盏灯笼移到右侧墙面。
+exp1_baseline,comic_02,comic,3,spatial_layout,describer_omission,第 2 轮人物手扶蓝色自行车。第 3 轮描述只说自行车在人物右侧。生成图里人物与车分开，手未接触车把。
+exp1_baseline,photo_01,photo,1,spatial_layout,describer_omission,原图三颗苹果的底部大致齐平。第 1 轮描述把中间一颗写成略大且稍向前。第 1 轮图将中间苹果画得更大、位置更靠前。
+exp1_baseline,photo_01,photo,5,color_tone,describer_omission,第 4 轮台面为偏灰的褐色木纹。第 5 轮描述写成深褐色台面和暖色侧光。第 5 轮台面转为更饱和的暖棕色。
+exp1_baseline,photo_02,photo,2,spatial_layout,describer_omission,第 1 轮是横幅，树与水道从左右向中央汇聚。第 2 轮描述记录了中心透视，省略横向画幅。第 2 轮改成竖幅，左右边缘明显缩窄。
+exp1_baseline,poster_01,poster,1,object_category,describer_omission,原图蓝色地球正面清楚露出亚洲与澳大利亚。第 1 轮仅描述白色陆地剪影。生成图改为大西洋两侧的美洲与欧非大陆。
+exp1_baseline,poster_01,poster,1,object_count,describer_omission,原图地球外有三道同心轨道线。第 1 轮描述误数为两条。生成图也只保留两道外部轨道。
+exp1_baseline,poster_01,poster,1,spatial_layout,describer_omission,原图标题两行和底部活动信息分别左对齐。第 1 轮描述改写成沿中轴纵向排列。生成图把这两处文字都移到画面中线附近。
+exp1_baseline,poster_01,poster,4,spatial_layout,describer_omission,第 3 轮的副标题在地球图案上方。第 4 轮描述给出四行文字的顺序，省略副标题与图案的相对位置。第 4 轮副标题移至地球下方。
+exp1_baseline,poster_02,poster,2,color_tone,describer_omission,第 1 轮副标题字色为橙色。第 2 轮描述将海报文字统写为荧光黄绿。第 2 轮副标题随之变为荧光黄绿。
+exp1_baseline,poster_02,poster,3,color_tone,describer_omission,第 2 轮日期和地点均用荧光黄绿字。第 3 轮描述仅给出整体黄绿与珊瑚红配色，未指出底部两行字色。第 3 轮将这两行改成珊瑚红。
+exp1_baseline,poster_02,poster,5,color_tone,describer_omission,第 4 轮副标题用深色字，衬在珊瑚色笔刷条上。第 5 轮只写了红色笔刷条，省略字色。第 5 轮副标题改为亮白色。
+exp3a_vlm_terra,chart_01,chart,1,spatial_layout,describer_omission,原图标题和副标题在左上方左对齐。第 1 轮描述只写两行文字在顶部。生成图把标题和副标题都移到绘图区的横向中央。
+exp3a_vlm_terra,chart_01,chart,1,text_content,describer_omission,原图纵轴数字每 10 一个刻度，标有 0、10、20、30。第 1 轮描述逐柱转写了数值，省略纵轴刻度；生成图改为从 0 到 35 每 5 一格。
+exp3a_vlm_terra,chart_01,chart,5,text_content,describer_omission,第 4 轮四组柱顶的 12 个数仍与原图一致。第 5 轮描述只说数值用黑字，省略具体数字。第 5 轮生成图第一组由 24、18、13 改为 120、150、60，其它组也改成新数值。
+exp3a_vlm_terra,chart_02,chart,3,spatial_layout,describer_omission,第 2 轮蓝色降水折线在 6 月达到峰值。第 3 轮描述只列三条曲线及月份，没有交代峰值位置。第 3 轮图把蓝线峰值画在 7 月。
+exp3a_vlm_terra,chart_02,chart,3,text_content,describer_omission,第 2 轮降水量右轴从 0 到 200 毫米。第 3 轮描述转写轴名和单位，遗漏刻度范围。第 3 轮生成图右轴上限升到 400 毫米。
+exp3a_vlm_terra,comic_01,comic,1,object_category,describer_omission,原图上下两格少年均戴圆框眼镜。第 1 轮详述了雨衣、书包与伞，省略眼镜。首轮重绘中的少年失去圆框眼镜。
+exp3a_vlm_terra,comic_01,comic,2,spatial_layout,generator_deviation,第 1 轮猫只出现在下格。第 2 轮描述把猫写在下格左下，上格只写男孩、长椅与站牌。第 2 轮生成图在上格少年脚旁也放入了一只猫。
+exp3a_vlm_terra,comic_02,comic,1,object_count,describer_omission,原图左侧清楚可辨两盏粉色灯笼。首轮描述仅写左侧悬挂粉色灯笼。生成图左侧可辨灯笼增至三盏以上。
+exp3a_vlm_terra,comic_02,comic,2,color_tone,describer_omission,第 1 轮图上方有一整片亮粉红色天空。第 2 轮文字把粉色列作霓虹颜色，未交代粉红天空。第 2 轮上方变成暗蓝色街景。
+exp3a_vlm_terra,comic_02,comic,3,object_category,describer_omission,第 2 轮人物穿黑色长裤。第 3 轮描述把衣着概括为黄、蓝、黑三色，遗漏长裤。生成图人物改穿短裤并露出大腿。
+exp3a_vlm_terra,photo_01,photo,1,spatial_layout,describer_omission,原图三颗苹果的果底在画面中近乎齐平。第 1 轮描述写成中间苹果略靠后。生成图中间苹果的位置比两侧高，随后几轮进一步退到背景并虚化。
+exp3a_vlm_terra,photo_01,photo,5,color_tone,generator_deviation,第 4 轮前景苹果仍可见大片绿色。第 5 轮描述把主体写成青绿色、黄绿色的苹果。第 5 轮生成后，前景左侧苹果表皮大面积呈亮黄色，绿色主要留在阴影和后景。
+exp3a_vlm_terra,photo_02,photo,1,object_category,describer_omission,原图水道两岸有明显的尖塔形高树。Terra 只写成排高大的深绿树木。Sunburst 输出的前景树木变成横向伸展的宽树冠。
+exp3a_vlm_terra,photo_02,photo,1,spatial_layout,describer_omission,原图左下角可见通向水边的短台阶。第 1 轮描述仅写浅色平台和弧形石岸。生成图左下变为连续铺装的弯道，台阶消失。
+exp3a_vlm_terra,poster_01,poster,1,spatial_layout,describer_omission,原图顶部主标题更大，两行均靠近左侧。首轮描述只交代标题在顶部。生成图两行居中，副标题大于主标题。
+exp3a_vlm_terra,poster_01,poster,2,object_category,describer_omission,第 1 轮地球正面延续亚洲和澳大利亚。第 2 轮说明只保留蓝白地球，省略大洲。第 2 轮正面转向大西洋和非洲。
+exp3a_vlm_terra,poster_02,poster,1,color_tone,generator_deviation,原图副标题为珊瑚橙色，首轮描述明确把珊瑚橙色用于副标题。生成图的副标题变成了荧光黄绿色。
+exp3a_vlm_terra,poster_02,poster,1,spatial_layout,describer_omission,原图左下的日期和地点上下排列，日期在上。首轮描述只说两项在底部。首轮生成图将两项并排，地点在左、日期在右。
+exp3a_vlm_terra,poster_02,poster,3,spatial_layout,describer_omission,第 2 轮图的波浪线位于吉他右侧。第 3 轮描述只说波浪线位于底部，遗漏右侧位置。第 3 轮图的波浪线横贯底部。
+exp3a_vlm_terra,poster_02,poster,4,text_content,describer_omission,第 3 轮图仍写“把夜晚唱亮”。第 4 轮描述转写为“把爱唱亮”，第 4、5 轮生成图均沿用这个短句。
+exp3b_t2i_flux,chart_01,chart,1,text_content,describer_omission,原图第一季度三根柱的柱顶数值是 24、18、13。第 1 轮描述仅说明柱顶标数值，未给出这些数字。第 1 轮图的首组三根柱标成了新的三位数。
+exp3b_t2i_flux,chart_01,chart,2,object_count,generator_deviation,第 1 轮有四组、每组三根柱。第 2 轮描述逐字写明四组 12 根、每组三根。生成图只有四组 8 根、每组两根。
+exp3b_t2i_flux,chart_01,chart,2,text_content,describer_omission,第 1 轮图仍标有四个季度，第 2 轮描述未转写横轴标签。第 2 轮生成图用“类别一、类别二、类别二、类别三”替代季度。
+exp3b_t2i_flux,chart_01,chart,2,text_content,describer_omission,第 1 轮图还显示各柱顶端的数字。第 2 轮描述省略柱顶标签，生成图完全移除了这些数字。
+exp3b_t2i_flux,chart_01,chart,3,spatial_layout,generator_deviation,第 2 轮图的第三组柱最高，第四组略低。第 3 轮描述写柱高先升后略降。第 3 轮图改为第四组最高。
+exp3b_t2i_flux,chart_01,chart,5,spatial_layout,generator_deviation,第 4 轮图四组柱高整体递增，第 5 轮描述也明确写自左向右递增。第 5 轮生成图第一组最高、第四组最低。
+exp3b_t2i_flux,chart_02,chart,1,object_category,generator_deviation,原图降水量折线和图例都用深蓝三角标记，首轮描述保留了三角。生成图的图例仍是三角，折线数据点却用深蓝菱形。
+exp3b_t2i_flux,chart_02,chart,1,object_count,generator_deviation,原图每条折线都有 12 个点，描述也明确写各 12 点。首轮生成图的三条线各只画 11 点，横轴从 10 跳到 12。
+exp3b_t2i_flux,chart_02,chart,1,text_content,describer_omission,原图左右纵轴有各自的数字刻度。首轮描述只转写两个纵轴的量名和单位，省略刻度数字。生成图两侧的数字刻度都消失。
+exp3b_t2i_flux,chart_02,chart,2,object_count,describer_omission,第 1 轮各折线有 11 个数据点且横轴缺 11 月。第 2 轮描述误写每条 12 点、横轴 1 至 12 连续。第 2 轮生成图的各线又缩减到 9 个点。
+exp3b_t2i_flux,chart_02,chart,2,text_content,generator_deviation,第 1 轮图例一行列出三项，第二轮描述也准确逐项列出。第 2 轮图例生成两行，出现重复的气温和降水量标签。
+exp3b_t2i_flux,chart_02,chart,3,spatial_layout,generator_deviation,第 2 轮三条线都有峰值，随后回落。第 3 轮描述仍明确写三条线先升后降。第 3 轮生成图三条线全程向右上升。
+exp3b_t2i_flux,comic_01,comic,1,spatial_layout,describer_omission,原图下格橘猫在左侧，少年蹲在右侧朝向它。第 1 轮描述只写少年伸手朝向小猫，省略两者的左右位置。第 1 轮生成图改为少年在左、猫在右。
+exp3b_t2i_flux,comic_01,comic,1,text_content,generator_deviation,原图下格气泡写“一起走吧”，Sonnet 转写保留了这四个字。第 1 轮生成图下格气泡的第三、第四字变形，无法读为原句。
+exp3b_t2i_flux,comic_01,comic,2,object_category,describer_omission,第 1 轮下格有撑开的蓝伞，伞面盖在少年上方。第 2 轮描述提到蓝色雨伞，遗漏下格撑伞状态。第 2 轮生成图下格的撑伞消失。
+exp3b_t2i_flux,comic_01,comic,2,text_content,generator_deviation,第 1 轮上格仍有“要下雨了”气泡。第 2 轮描述逐字保留该句并指出它在上格右侧。第 2 轮上格生成图没有气泡。
+exp3b_t2i_flux,comic_01,comic,4,text_content,generator_deviation,第 3 轮图没有对白文字，第 4 轮描述明确写“画面无文字”。第 4 轮生成图下格的猫旁出现竖排日文字形。
+exp3b_t2i_flux,comic_02,comic,1,color_tone,generator_deviation,原图高楼间可见珊瑚粉色晚霞，Sonnet 首轮描述明确保留该颜色。第 1 轮生成图的楼间天空为青蓝色，粉色集中到左侧灯笼附近。
+exp3b_t2i_flux,comic_02,comic,1,text_content,generator_deviation,首轮描述明确写画面无可见文字。第 1 轮生成图在远处楼顶和左侧墙面加入小号字母状标记。
+exp3b_t2i_flux,comic_02,comic,2,object_count,generator_deviation,第 1 轮生成图左右各有一盆植物，第 2 轮描述明确写两盆。第 2 轮生成图只在右侧保留一盆。
+exp3b_t2i_flux,comic_02,comic,2,text_content,hallucination_amplification,第 1 轮的楼顶小字难以逐字辨认，第 2 轮描述把字形写成“SAEDS”。第 2 轮把这串字放大到左墙，第 5 轮已成为画面左侧大号白字。
+exp3b_t2i_flux,comic_02,comic,4,object_category,describer_omission,第 3 轮图上方有一条横贯画面的钢桁架。第 4 轮描述省略该桁架，生成图上方只剩灯笼和绿色格窗。
+exp3b_t2i_flux,comic_02,comic,5,object_count,generator_deviation,第 4 轮左上有两盏粉色灯笼，第 5 轮描述仍明确写两盏。第 5 轮左侧新增一盏，共三盏。
+exp3b_t2i_flux,photo_01,photo,4,color_tone,generator_deviation,第 3 轮苹果表皮的褐斑以细点为主。第 4 轮描述写明细小褐斑，生成图中的苹果出现显眼的大片深褐斑块。
+exp3b_t2i_flux,photo_02,photo,1,spatial_layout,generator_deviation,Sonnet 把平桥写在运河远端正中。生成图把桥画在水道的中景，桥面横跨画面中央较宽一段，两侧树列还向桥后延伸。
+exp3b_t2i_flux,poster_01,poster,1,object_category,describer_omission,原图地球的正面可见亚洲和澳大利亚。首轮描述仅写白色陆地，遗漏可见大洲。第 1 轮地球正面变为欧洲和非洲。
+exp3b_t2i_flux,poster_01,poster,1,text_content,generator_deviation,原图地点为“图书馆报告厅”，首轮描述逐字写对。第 1 轮生成图第二、第三个字变形，后续几轮地点仍出现错字。
+exp3b_t2i_flux,poster_01,poster,2,spatial_layout,generator_deviation,第 1 轮地球外有三层同心圆环，第 2 轮描述仍写三道同心圆环。第 2 轮图出现穿过两道圆环的横椭圆，改变了轨道之间的构图关系。
+exp3b_t2i_flux,poster_02,poster,1,color_tone,describer_omission,原图主标题为荧光绿、副标题为珊瑚橙。第 1 轮描述将灯光与文字都概括为荧光绿。生成图的主副标题都呈浅绿色。
+exp3b_t2i_flux,poster_02,poster,1,object_category,generator_deviation,首轮描述写左右上方各有一盏聚光灯。生成图只有两道光束及发光椭圆，原图中可辨认的灯具外壳和悬挂结构消失。
+exp3b_t2i_flux,poster_02,poster,1,object_count,generator_deviation,原图吉他右侧有三条绿色声波弧线，第 1 轮描述明确写三条。生成图右侧出现四条弧线。
+exp3b_t2i_flux,poster_02,poster,2,color_tone,describer_omission,第 1 轮生成图主副标题是荧光绿。第 2 轮描述保留标题字样，遗漏标题颜色。第 2 轮两行标题改为橙黄色。
+exp3b_t2i_flux,poster_02,poster,4,object_count,describer_omission,第 3 轮可辨三条绿色声波线。第 4 轮描述把数量概括为数道，生成图在吉他两侧分别出现成组弧线，合计明显多于三条。
