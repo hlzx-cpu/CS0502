@@ -155,3 +155,32 @@ uv run --locked --group video python -m src.video_pipeline.video_runner --sample
 uv run --locked --group video python -m src.video_pipeline.attribution_exporter
 uv run --locked --group video python -m src.video_pipeline.attribution_exporter --annotations outputs/attribution/annotations.csv
 ```
+
+### 组 4 正式批次的离线抽帧复验
+
+正式批次的本机脚本为 `../.codex-runtime/group4_frames_20261209.py`。`prepare()` 生成拼图与 `input.json`，`describe()` 将拼图放入描述请求。本入口按这两个函数、归档中的 `runs/exp4_video/input_protocol.json` 和 `outputs/group4_frame_evidence_20261209/` 的逐轮记录复现输入规格。先从项目云盘取回组 4 正式批次和抽帧证据包，将内容解包到上述两个目录。复验入口读取本地文件，把新生成的 `input_frames_4fps.jpg` 和 `input.json` 写到指定的新目录。
+
+- OpenCV 按视频帧率 `fps` 和总帧数 `N` 计算帧号。对 `i = 0, …, int(4 * N / fps)` 取 `min(N - 1, round(i * fps / 4))`，追加 `N - 1` 后去重排序。每张图的时标来自解码帧号除以 `fps`。清单保留三位小数，画面使用两位小数与秒单位（例如 `3.96 s`）。
+- `action_03_point` 和 `action_04_heart` 的第 1 轮从补边后的 `round_00/video.mp4` 读取 1280 × 720 画面，保留横坐标 `[438, 842)` 和全部纵坐标，得到 404 × 720 画面。它们使用 214 × 380 的图格。其余轮次保留全画幅，使用 376 × 212 的图格。
+- 拼图每行四格，按时间从左到右、从上到下排。每格上方有 23 像素时标区，Arial Regular 16 px，文字原点相对格顶左偏移 `(6, 3)`，文字色 `#111111`，底色 `#f3f3f3`。画面用 Lanczos 等比例缩放至图格宽高各减 4 像素所限定的范围，然后水平居中并贴齐时标区下缘。
+- Pillow 将 RGB 画布以 `quality=91, optimize=True` 保存为 JPEG，色度抽样和渐进编码采用默认值。本次环境的正式参考图为 4:2:0、非渐进。清单 `input.json` 保存 `video_path`、`video_sha256`、`image_sha256` 和 `frame_times_seconds`。
+
+正式配置 `runs/exp4_video/experiment_config.json` 的描述请求走 `POST /v1/chat/completions`。`describe()` 读取 JPEG 原始字节，做 Base64 编码并加前缀 `data:image/jpeg;base64,`，用完整的数据 URL 替换 `{{frame_image_url}}`。它位于 `body.messages[1].content[0]` 的 `{"type":"image_url","image_url":{"url":"{{frame_image_url}}"}}`，回执的 `input_sha256` 对应编码前的 JPEG 字节。复验入口只重建输入并核对证据。
+
+已在本地安装项目 `video` 依赖组时，从仓库根目录用 PowerShell 运行下列命令。`uv` 可用本机可执行文件的完整路径替代。其他系统可用 `--font` 指定同一版本的 Arial Regular 文件，并给 `--output-dir` 传一个新目录。
+
+```powershell
+uv run --offline --locked --no-sync --cache-dir outputs/group4_frame_recheck/.uv-cache --group video python -X utf8 -m src.video_pipeline.frame_input runs/exp4_video/action_03_point/round_00/video.mp4 --sample action_03_point --round 1 --output-dir ('outputs/group4_frame_recheck/action_03_point/round_01-' + [guid]::NewGuid().ToString('N')) --reference-dir outputs/group4_frame_evidence_20261209/action_03_point/round_01 --archived-description runs/exp4_video/action_03_point/round_01/description.txt
+```
+
+实际运行得到 17 帧、856 × 2015 的拼图。源视频为 24 fps、96 帧，取第 0、6、12 至 90 帧，再取第 95 帧。清单是 `0.000` 到 `3.750` 秒，每隔 `0.250` 秒，最后追加 `3.958` 秒。图上的最后一个时标是 `3.96 s`。该轮裁边为 `x=[438, 842)`。同一环境下抽检扩展到 4 个样本的全部 12 轮，每轮采样时间和 JPEG 字节都与证据一致。
+
+| 第 1 轮指向样本 | 核对来源 | 一致的 SHA-256 |
+| --- | --- | --- |
+| 来源视频 | `round_00/video.mp4` 与证据的 `input.json` | `54b4ed5b29f23eda582f5e75c3506d3477a0bdfbad56307626945c91a1372fe8` |
+| 抽帧拼图 | 新拼图、证据拼图、`input.json`、`receipt.json`、`reviewed.json` | `186f8f075f6710703400a216093fdd6bf2f457893e61d2473e95ce4c4856e5d9` |
+| 正式描述 | 归档与证据的 `description.txt`、`reviewed.json` | `e71c6520c525a4b2e896ada22b913df18963816ebcb32dec5df717c3dddc198e` |
+
+实测版本为 Windows 11 10.0.26300、Python 3.12.16、`opencv-python` 5.1.0.95（运行时 OpenCV 5.1.0，FFmpeg 后端，avcodec 63.1.102、avformat 63.1.102、swscale 10.1.102）、Pillow 13.0.0、JPEG ABI 8.0、libjpeg-turbo 3.2.0、FreeType 2.14.3。所用 `C:/Windows/Fonts/arial.ttf` 的 SHA-256 为 `edfbd22a3d088fc2f5d7c79b8c9c732df6dc878a60f0a80be0f92a3c7a634404`。
+
+在同一环境仅将字体换为 Segoe UI 做对照，帧数、时标和裁边一致，JPEG SHA-256 变为 `702cd795dde0b8fcb72cc78541d9f6ae717a4aa8e50d72b40e6282dd5a23ac90`。解码后的 RGB 差异包围框为 `(0, 0, 696, 1640)`，右下坐标为开区间。遇到不同字体或编码环境导致的字节差异，命令会保留重建输出，列出依赖版本、字体哈希、两份 JPEG 的哈希与解码像素对照结果，并返回退出码 1。
