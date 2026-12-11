@@ -1,5 +1,7 @@
 # 角色 4：静态图像样例验收与面板启动
 
+> 本文保留为早期 12 行样例阶段的记录。2026-12-10 已扩展为组 1、2 全量静态分析与组 4 视频分析；最新范围、启动、输出及录屏状态见 [本机审阅说明](role4_local_review.md)。旧表的 HSV 相关系数已修正，以本次新表为准。
+
 ## 本阶段完成范围
 
 本机使用 Python 3.12，依照 `uv.lock` 执行 `uv sync --locked --group vision`。在 `role4/static-vision-dashboard` 分支开发。此次从云盘下载的两组各包含 `photo_01`、`comic_01`、`poster_01`、`chart_01`，保留各组 `experiment_config.json`。当前先分析两组 `poster_01`，每组第 0–5 轮，共 12 行指标。其余样本等待样例验收后处理。
