@@ -1,5 +1,6 @@
 import csv
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ import numpy as np  # noqa: E402
 import cv2  # noqa: E402
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
+from src.app import export_exhibition  # noqa: E402
 from src.quant_vision.archive import read_sample  # noqa: E402
 from src.quant_vision.cli import FIELDS, run_analysis  # noqa: E402
 from src.quant_vision.color_palette import color_metrics, hsv_histogram  # noqa: E402
@@ -147,8 +149,10 @@ def test_missing_and_mismatched_data_fail(tmp_path):
         read_sample(runs, "exp1_baseline", "poster_01")
 
 
-def test_dashboard_switches_archive_and_round(analyzed, monkeypatch):
-    runs, outputs, _ = analyzed
+def test_dashboard_switches_archive_and_round(analyzed, monkeypatch, tmp_path):
+    source_runs, outputs, _ = analyzed
+    runs = tmp_path / "runs"
+    shutil.copytree(source_runs, runs)
     for number in range(1, 5):
         create_sample(runs, "exp1_baseline", f"chart_{number:02d}")
     monkeypatch.setenv("CS0502_RUNS_DIR", str(runs))
@@ -258,8 +262,10 @@ def test_video_missing_or_undecodable_fails(tmp_path):
         analyze_video(broken)
 
 
-def test_video_dashboard_switches_round(video_analysis, monkeypatch):
-    runs, outputs, _ = video_analysis
+def test_video_dashboard_switches_round(video_analysis, monkeypatch, tmp_path):
+    source_runs, outputs, _ = video_analysis
+    runs = tmp_path / "runs"
+    shutil.copytree(source_runs, runs)
     monkeypatch.setenv("CS0502_RUNS_DIR", str(runs))
     monkeypatch.setenv("CS0502_OUTPUT_DIR", str(outputs))
     app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "src/app/dashboard.py")).run(
@@ -271,3 +277,62 @@ def test_video_dashboard_switches_round(video_analysis, monkeypatch):
     assert not app.exception
     assert any("exp4_video/action_01_wave/round_01/video.mp4" in e.value for e in app.caption)
     assert any("第1轮圆球移动" == e.value for e in app.markdown)
+
+    (runs / "exp1_baseline/poster_01/round_05/image.png").unlink()
+    app.run(timeout=40)
+    assert not app.exception
+    assert any("归档校验失败" in item.value for item in app.error)
+    assert any("exp4_video/action_01_wave/round_01/video.mp4" in e.value for e in app.caption)
+
+
+def test_exhibition_checks_sources_before_writing(analyzed, video_analysis, monkeypatch, tmp_path):
+    image_runs, image_outputs, _ = analyzed
+    video_runs, video_outputs, _ = video_analysis
+    runs, outputs = tmp_path / "runs", tmp_path / "outputs"
+    for exp in ("exp1_baseline", "exp2_short_prompt"):
+        shutil.copytree(image_runs / exp / "poster_01", runs / exp / "poster_01")
+        shutil.copyfile(
+            image_runs / exp / "experiment_config.json", runs / exp / "experiment_config.json"
+        )
+    shutil.copytree(video_runs / "exp4_video", runs / "exp4_video")
+    shutil.copytree(image_outputs / "vision", outputs / "vision")
+    shutil.copytree(video_outputs / "vision", outputs / "vision", dirs_exist_ok=True)
+    table = outputs / "tables/vision_metrics.csv"
+    table.parent.mkdir()
+    with table.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=FIELDS)
+        writer.writeheader()
+        for origin in (image_outputs, video_outputs):
+            with (origin / "tables/vision_metrics.csv").open(
+                encoding="utf-8", newline=""
+            ) as source:
+                writer.writerows(csv.DictReader(source))
+    shutil.copytree(Path(__file__).resolve().parents[1] / "docs", tmp_path / "docs")
+    ppt = outputs / "figures/role4_ppt"
+    ppt.mkdir(parents=True)
+    for name in ("P11_static_overview.png", "P12_video_overview.png"):
+        Image.new("RGB", (10, 10)).save(ppt / name)
+    monkeypatch.setattr(export_exhibition, "PROJECT", tmp_path)
+    target = outputs / "role4_exhibition"
+    image = runs / "exp1_baseline/poster_01/round_05/image.png"
+    original = image.read_bytes()
+    Image.new("RGB", (96, 96)).save(image)
+    with pytest.raises(ValueError, match="第 5 轮图片已变化"):
+        export_exhibition.export(target)
+    assert not target.exists()
+    image.write_bytes(original)
+
+    video = runs / "exp4_video/action_01_wave/round_03/video.mp4"
+    original = video.read_bytes()
+    video.unlink()
+    with pytest.raises(FileNotFoundError) as error:
+        export_exhibition.export(target)
+    assert error.value.filename == str(video)
+    assert not table.with_name("role4_paired_summary.csv").exists()
+    assert not target.exists()
+    video.write_bytes(original)
+
+    assert export_exhibition.export(target) == target
+    page = (target / "开始审阅.html").read_text(encoding="utf-8")
+    assert "../../runs/exp4_video/action_01_wave/round_03/video.mp4" in page
+    assert (target / "role4_paired_summary.csv").is_file()

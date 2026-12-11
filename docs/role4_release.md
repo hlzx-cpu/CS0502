@@ -31,6 +31,8 @@ uv run --locked --group vision python -m src.quant_vision.ppt_assets
 uv run --locked --group vision python -m src.app.export_exhibition --target outputs/role4_exhibition
 ```
 
+导出前会核对逐轮素材、配置、描述和元数据的 SHA-256，并检查页面所需分析图。若提示素材缺失或内容已变化，补齐归档后重新运行分析和导出。
+
 可选 Streamlit 面板：
 
 ```powershell

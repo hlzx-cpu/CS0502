@@ -1,26 +1,25 @@
 import argparse
 import csv
-import hashlib
 import json
 import os
 import shutil
 from pathlib import Path
 from urllib.parse import quote
 
+from src.quant_vision.metrics import file_hash, read_analysis_manifest
+
 PROJECT = Path(__file__).resolve().parents[2]
 
 
 def export(target):
     target = Path(target).resolve()
-    target.mkdir(parents=True, exist_ok=True)
-    (target / "背景").mkdir(exist_ok=True)
-    shutil.copyfile(
-        Path(__file__).with_name("backgrounds") / "tie-dye.png",
-        target / "背景/斜向扎染背景.png",
-    )
+    runs = PROJECT / "runs"
+    outputs = PROJECT / "outputs"
 
     def url(path):
-        return quote(os.path.relpath(PROJECT / path, target).replace("\\", "/"), safe="/")
+        if not path.is_file():
+            raise FileNotFoundError(path)
+        return quote(os.path.relpath(path, target).replace("\\", "/"), safe="/")
 
     with (PROJECT / "outputs/tables/vision_metrics.csv").open(encoding="utf-8") as stream:
         rows = list(csv.DictReader(stream))
@@ -32,12 +31,7 @@ def export(target):
     paired = []
     for sample in common:
         groups = ("exp1_baseline", "exp2_short_prompt")
-        hashes = [
-            hashlib.sha256(
-                (PROJECT / "runs" / exp / sample / "round_00/image.png").read_bytes()
-            ).hexdigest()
-            for exp in groups
-        ]
+        hashes = [file_hash(runs / exp / sample / "round_00/image.png") for exp in groups]
         if hashes[0] != hashes[1]:
             raise ValueError(f"{sample}: 两组原始图片不一致，无法配对")
         a, b = [metrics[exp, sample, 5] for exp in groups]
@@ -53,50 +47,68 @@ def export(target):
         )
     if not paired:
         raise ValueError("没有可用于展示的两组共同样本")
-    with (PROJECT / "outputs/tables/role4_paired_summary.csv").open(
-        "w", encoding="utf-8", newline=""
-    ) as stream:
-        writer = csv.DictWriter(stream, fieldnames=list(paired[0]), lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(paired)
     data = {}
     for exp in ("exp1_baseline", "exp2_short_prompt", "exp4_video"):
         data[exp] = {}
-        for folder in sorted((PROJECT / "runs" / exp).iterdir()):
+        is_video = exp == "exp4_video"
+        for folder in sorted((runs / exp).iterdir()):
             if not folder.is_dir() or folder.name.startswith("."):
                 continue
             sample = folder.name
-            audit = json.loads(
-                (PROJECT / "outputs/vision/analysis_manifest" / exp / f"{sample}.json").read_text(
-                    encoding="utf-8"
-                )
-            )
+            audit = read_analysis_manifest(runs, outputs, exp, sample)
             records = []
-            for number in range(4 if exp == "exp4_video" else 6):
-                media = "video.mp4" if exp == "exp4_video" else "image.png"
-                records.append(
-                    {
-                        "media": url(f"runs/{exp}/{sample}/round_{number:02d}/{media}"),
-                        "description": (folder / f"round_{number:02d}/description.txt").read_text(
-                            encoding="utf-8"
-                        )
-                        if number
-                        else "第 0 轮为原始素材。",
-                        "metrics": metrics[exp, sample, number],
-                        "heat": url(
-                            f"outputs/vision/ssim_heatmap/{exp}/{sample}_round_{number:02d}.png"
-                        ),
-                        "edge": url(
-                            f"outputs/vision/edge_overlay/{exp}/{sample}_round_{number:02d}.png"
-                        ),
-                    }
+            for number in range(4 if is_video else 6):
+                media = "video.mp4" if is_video else "image.png"
+                directory = folder / f"round_{number:02d}"
+                record = {
+                    "media": url(directory / media),
+                    "description": (directory / "description.txt").read_text(encoding="utf-8")
+                    if number
+                    else "第 0 轮为原始素材。",
+                    "metrics": metrics[exp, sample, number],
+                }
+                if not is_video:
+                    filename = f"{sample}_round_{number:02d}.png"
+                    record["heat"] = url(outputs / "vision/ssim_heatmap" / exp / filename)
+                    record["edge"] = url(outputs / "vision/edge_overlay" / exp / filename)
+                records.append(record)
+            sample_data = {"rounds": records, "audit": audit}
+            if is_video:
+                sample_data["flow"] = url(
+                    outputs / "vision/video_flow" / f"{sample}_strip_and_flow.png"
                 )
-            data[exp][sample] = {
-                "rounds": records,
-                "palette": url(f"outputs/vision/palette_strip/{exp}/{sample}_palette_barcode.png"),
-                "flow": url(f"outputs/vision/video_flow/{sample}_strip_and_flow.png"),
-                "audit": audit,
-            }
+            else:
+                sample_data["palette"] = url(
+                    outputs / "vision/palette_strip" / exp / f"{sample}_palette_barcode.png"
+                )
+            data[exp][sample] = sample_data
+
+    poster = data["exp1_baseline"]["poster_01"]["rounds"]
+    background = Path(__file__).with_name("backgrounds") / "tie-dye.png"
+    copies = [
+        (background, "背景/斜向扎染背景.png"),
+        (outputs / "figures/role4_ppt/P11_static_overview.png", "PPT配图/P11_static_overview.png"),
+        (outputs / "figures/role4_ppt/P12_video_overview.png", "PPT配图/P12_video_overview.png"),
+        (outputs / "tables/vision_metrics.csv", "vision_metrics.csv"),
+        (PROJECT / "docs/role4_local_review.md", "本机审阅说明.md"),
+        (PROJECT / "docs/role4_p11_p12_handoff.md", "P11-P12讲稿和演示步骤.md"),
+        (PROJECT / "docs/role4_release.md", "role4_release.md"),
+        (PROJECT / "docs/role4_p11_p12_handoff.md", "role4_p11_p12_handoff.md"),
+        (PROJECT / "docs/role4_design_review.md", "role4_design_review.md"),
+    ]
+    for source, _ in copies:
+        if not source.is_file():
+            raise FileNotFoundError(source)
+    paired_table = outputs / "tables/role4_paired_summary.csv"
+    with paired_table.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(paired[0]), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(paired)
+    copies.append((paired_table, "role4_paired_summary.csv"))
+    for source, name in copies:
+        destination = target / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, destination)
     template = Path(__file__).with_name("exhibition.html").read_text(encoding="utf-8")
     for theme, name in (
         ("gallery", "A_白色画廊.html"),
@@ -114,24 +126,10 @@ def export(target):
     <a href="A_白色画廊.html"><div class="preview"><img src="__R0__" alt="原图"><img src="__R5__" alt="第5轮"></div><h2>A　白色画廊</h2><p>居中导航与对称对照。宋体主标题、微软雅黑正文，图片优先，适合课堂展示。</p></a>
     <a href="B_深色放映室.html"><div class="preview dark"><img src="__R0__" alt="原图"><img src="__R5__" alt="第5轮"></div><h2>B　深色放映室</h2><p>左侧实验控制与宽幅画面。统一微软雅黑，减少投影时的背景亮度，方便切换演示。</p></a>
     <a href="C_图像档案.html"><div class="preview catalogue"><img src="__R0__" alt="原图"><img src="__R5__" alt="第5轮"></div><h2>C　图像档案</h2><p>固定左侧目录与不对称图版。宋体主标题、微软雅黑信息，适合逐项阅读与讲解。</p></a></div><p class="meta">本机设计审阅版，尚未上传。手机窗口可自动重排；各版页脚均可返回此处。</p></main></html>"""
-    poster = data["exp1_baseline"]["poster_01"]["rounds"]
     hub = hub.replace("__R0__", poster[0]["media"]).replace("__R5__", poster[5]["media"])
     (target / "设计方案.html").write_text(hub, encoding="utf-8")
     for name in ("开始审阅.html", "C_米色修订版.html"):
         shutil.copyfile(target / "C_图像档案.html", target / name)
-    for source, name in (
-        ("outputs/tables/vision_metrics.csv", "vision_metrics.csv"),
-        ("outputs/tables/role4_paired_summary.csv", "role4_paired_summary.csv"),
-        ("docs/role4_local_review.md", "本机审阅说明.md"),
-        ("docs/role4_p11_p12_handoff.md", "P11-P12讲稿和演示步骤.md"),
-        ("docs/role4_release.md", "role4_release.md"),
-        ("docs/role4_p11_p12_handoff.md", "role4_p11_p12_handoff.md"),
-        ("docs/role4_design_review.md", "role4_design_review.md"),
-    ):
-        shutil.copyfile(PROJECT / source, target / name)
-    (target / "PPT配图").mkdir(exist_ok=True)
-    for name in ("P11_static_overview.png", "P12_video_overview.png"):
-        shutil.copyfile(PROJECT / "outputs/figures/role4_ppt" / name, target / "PPT配图" / name)
     return target
 
 

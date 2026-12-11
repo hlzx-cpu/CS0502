@@ -4,7 +4,7 @@ from pathlib import Path
 import cv2
 import streamlit as st
 
-from src.quant_vision.metrics import file_hash
+from src.quant_vision.metrics import read_analysis_manifest
 from src.video_pipeline.archive import VIDEO_SAMPLES, read_round
 
 LABELS = {
@@ -85,20 +85,7 @@ def render_video_page(runs, outputs):
         st.info("视频可播放；关键帧与光流分析尚未导出。")
         return
     try:
-        audit = json.loads(audit_path.read_text(encoding="utf-8"))
-        if audit["config_sha256"] != file_hash(root / "experiment_config.json"):
-            raise ValueError("配置已变化，请重新导出视频分析")
-        if len(audit["rounds"]) != 4:
-            raise ValueError("分析记录不包含完整四轮")
-        for i, saved in enumerate(audit["rounds"]):
-            folder = root / sample / f"round_{i:02d}"
-            if (
-                saved["round"] != i
-                or saved["video_sha256"] != file_hash(folder / "video.mp4")
-                or saved["metadata_sha256"] != file_hash(folder / "metadata.json")
-                or (i and saved["description_sha256"] != file_hash(folder / "description.txt"))
-            ):
-                raise ValueError(f"第 {i} 轮来源已变化，请重新导出视频分析")
+        audit = read_analysis_manifest(Path(runs), Path(outputs), "exp4_video", sample)
         figure = Path(outputs) / "vision/video_flow" / f"{sample}_strip_and_flow.png"
         if not figure.is_file():
             raise FileNotFoundError(figure)

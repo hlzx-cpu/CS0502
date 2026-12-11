@@ -1,5 +1,4 @@
 import csv
-import json
 import os
 import sys
 from pathlib import Path
@@ -13,26 +12,18 @@ if str(PROJECT) not in sys.path:
 
 # Streamlit 直接执行文件时，先补充仓库根目录，再加载项目模块。
 from src.quant_vision.archive import IMAGE_EXPERIMENTS, available_samples, read_sample  # noqa: E402
-from src.quant_vision.metrics import file_hash  # noqa: E402
+from src.quant_vision.metrics import read_analysis_manifest  # noqa: E402
 from src.app.video_page import render_video_page  # noqa: E402
 
 
-def analysis_status(outputs, runs, exp_id, sample_id, records):
+def analysis_status(outputs, runs, exp_id, sample_id):
     path = outputs / "vision/analysis_manifest" / exp_id / f"{sample_id}.json"
     if not path.exists():
         return "该样本尚未导出视觉分析，请运行角色 4 分析命令。"
-    audit = json.loads(path.read_text(encoding="utf-8"))
-    if audit["config_sha256"] != file_hash(runs / exp_id / "experiment_config.json"):
-        return "实验配置已变化，请重新导出视觉分析。"
-    for record, saved in zip(records, audit["rounds"], strict=True):
-        if saved["sha256"] != file_hash(record.image_path):
-            return f"第 {record.metadata['round']} 轮图片已变化，请重新导出视觉分析。"
-        if saved["metadata_sha256"] != file_hash(record.path / "metadata.json"):
-            return "归档元数据已变化，请重新导出视觉分析。"
-        if record.description is not None and saved["description_sha256"] != file_hash(
-            record.path / "description.txt"
-        ):
-            return "归档描述已变化，请重新导出视觉分析。"
+    try:
+        read_analysis_manifest(runs, outputs, exp_id, sample_id)
+    except (OSError, ValueError) as error:
+        return str(error)
     return None
 
 
@@ -55,34 +46,42 @@ def main():
     outputs = Path(os.environ.get("CS0502_OUTPUT_DIR", str(PROJECT / "outputs"))).resolve()
     st.title("AI 版传话游戏")
     st.caption("沿着每一轮，观察画面的结构、颜色与动作变化")
-    experiments = [exp for exp in IMAGE_EXPERIMENTS if (runs / exp).is_dir()]
-    if not experiments:
-        st.error(f"尚未找到静态图像归档，请把两组实验放入：{runs}")
-        st.stop()
-    with st.sidebar:
-        st.header("选择实验")
-        exp_id = st.selectbox("实验组", experiments, key="experiment")
-        samples = available_samples(runs, exp_id)
-        if not samples:
-            st.error("当前实验目录没有样本。")
-            st.stop()
-        sample_id = st.selectbox(
-            "样本",
-            samples,
-            index=samples.index("poster_01") if "poster_01" in samples else 0,
-            key="sample",
-        )
-        number = st.select_slider("传递轮次", options=list(range(6)), value=5, key="round")
-        st.caption(f"本地已下载 {len(samples)} 个样本；仅展示实际存在的归档。")
-        st.caption("先选择图像实验与样本；视频页可以独立选择动作。")
-    try:
-        records = read_sample(runs, exp_id, sample_id)
-        status = analysis_status(outputs, runs, exp_id, sample_id, records)
-    except (OSError, ValueError, KeyError) as error:
-        st.error(f"归档校验失败：{error}")
-        st.stop()
-    current = records[number]
     tabs = st.tabs(["图文演变", "视觉指标", "视频与光流", "语义轨迹", "课堂竞猜"])
+    with tabs[2]:
+        render_video_page(runs, outputs)
+    with tabs[3]:
+        st.info("语义轨迹等待角色 3 的指标表与轨迹文件，交接后继续接入。")
+    render_static_tabs(runs, outputs, tabs)
+
+
+def render_static_tabs(runs, outputs, tabs):
+    try:
+        experiments = [exp for exp in IMAGE_EXPERIMENTS if (runs / exp).is_dir()]
+        if not experiments:
+            raise ValueError(f"尚未找到静态图像归档，请把实验放入：{runs}")
+        with st.sidebar:
+            st.header("选择实验")
+            exp_id = st.selectbox("实验组", experiments, key="experiment")
+            samples = available_samples(runs, exp_id)
+            if not samples:
+                raise ValueError("当前实验目录没有样本。")
+            sample_id = st.selectbox(
+                "样本",
+                samples,
+                index=samples.index("poster_01") if "poster_01" in samples else 0,
+                key="sample",
+            )
+            number = st.select_slider("传递轮次", options=list(range(6)), value=5, key="round")
+            st.caption(f"本地已下载 {len(samples)} 个样本；仅展示实际存在的归档。")
+            st.caption("先选择图像实验与样本；视频页可以独立选择动作。")
+        records = read_sample(runs, exp_id, sample_id)
+    except (OSError, ValueError, KeyError) as error:
+        for position in (0, 1, 4):
+            with tabs[position]:
+                st.error(f"归档校验失败：{error}")
+        return
+    current = records[number]
+    status = analysis_status(outputs, runs, exp_id, sample_id)
     with tabs[0]:
         st.subheader(f"{exp_id} / {sample_id} / 第 {number} 轮")
         st.caption(f"当前图片：{exp_id}/{sample_id}/round_{number:02d}/image.png")
@@ -182,10 +181,6 @@ def main():
                     file_name="vision_metrics.csv",
                     mime="text/csv",
                 )
-    with tabs[2]:
-        render_video_page(runs, outputs)
-    with tabs[3]:
-        st.info("语义轨迹等待角色 3 的指标表与轨迹文件，交接后继续接入。")
     with tabs[4]:
         st.write("根据第 5 轮图片，猜一猜原始图片保留了哪些线索。")
         show_image(records[5].image_path, f"{exp_id} · 第 5 轮")
