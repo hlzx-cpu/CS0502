@@ -7,7 +7,7 @@
 你的职责边界如下：
 1. 独立实现 `src/video_pipeline/` 模块（与角色一代码完全解耦，可在独立电脑上直接初始化 `uv` 环境开发运行）。
 2. 提供短视频素材标准化预处理脚本，将 4 段单人简单动作原始视频统一裁剪转换为标准规格，并运行**实验组四（动作短视频传递实验：`gemini-4-hydrogen` + `Wan 3.0`，4 段 × 3 轮 = 12 轮）**。
-3. 独立运行**实验组三（同级旗舰模型替换对照实验，共 80 轮图像传递）**：包含子组 3A（替换理解端为 `gpt-6.1-terra` + `gpt-image-2.6-sunburst`，40 轮）与子组 3B（保持 `claude-sonnet-5-5` + 替换生成端为 `flux-2-pro`，40 轮）。
+3. 独立运行**实验组三（同级旗舰模型替换对照实验）**：包含子组 3A（替换理解端为 `gpt-6.1-terra`，生成端为 `gpt-image-2.6-sunburst`，80 轮）与子组 3B（理解端为 `claude-sonnet-5-5`，替换生成端为 `flux-2-pro`，当前配置为 40 轮）。
 4. 编写失真归因辅助导出工具，结合真实传递记录输出结构化失真归因统计表 `outputs/tables/error_attribution.csv`，撰写技术报告**第 2.3 节与第 3.1 节**及 **1.5 分钟上台汇报讲稿**。
 
 ---
@@ -25,8 +25,7 @@
 
 ### 3.1 输入素材路径契约
 
-1. **实验组三使用的 8 张代表性原始图片**（从交大云盘 `assets/images/` 读取每类前 2 张）：
-   `photo/photo_01.png`、`photo/photo_02.png`、`comic/comic_01.png`、`comic/comic_02.png`、`poster/poster_01.png`、`poster/poster_02.png`、`chart/chart_01.png`、`chart/chart_02.png`。
+1. **实验组三的原始图片**从交大云盘 `assets/images/` 同步。四个类别为 `photo`、`comic`、`poster`、`chart`，文件名为 `<类别>_<编号>.png` 并放在对应类别目录中。3A 使用每类的 01 至 04 号，当前 3B 配置使用每类的 01 和 02 号。
 2. **实验组四使用的 4 段标准动作原始短视频**（存放在 `assets/videos/`，时长 3 至 5 秒、720p、H.264 编码 MP4、固定机位、单人单一动作）：
    - `assets/videos/action_01_wave.mp4`（面对镜头挥手致意）
    - `assets/videos/action_02_drink.mp4`（拿起水杯饮水再放下）
@@ -36,7 +35,7 @@
 ### 3.2 输出目录与 `metadata.json` 契约
 
 你负责产出三个实验归档目录：
-- `runs/exp3a_vlm_terra/`：8 个图像样本，每个样本含 `round_00` 至 `round_05`（文件名为 `image.png`、`description.txt`、`metadata.json`）。
+- `runs/exp3a_vlm_terra/`：16 个图像样本，每个样本含 `round_00` 至 `round_05`（文件名为 `image.png`、`description.txt`、`metadata.json`）。
 - `runs/exp3b_t2i_flux/`：8 个图像样本，每个样本含 `round_00` 至 `round_05`（文件名为 `image.png`、`description.txt`、`metadata.json`）。
 - `runs/exp4_video/`：4 个视频样本，每个样本含 `round_00` 至 `round_03`（文件名为 `video.mp4`、`description.txt`、`metadata.json`）。
 
@@ -113,7 +112,7 @@
 ## 6. 完成标准与自检清单
 
 1. `uv run pytest tests/test_video_pipeline.py` 全部单元测试通过。
-2. 完成 `runs/exp3a_vlm_terra/`（40 轮）、`runs/exp3b_t2i_flux/`（40 轮）与 `runs/exp4_video/`（12 轮）的完整性核验并同步至交大云盘 `runs/`。
+2. 完成 `runs/exp3a_vlm_terra/`（80 轮）、`runs/exp3b_t2i_flux/`（当前配置为 40 轮）与 `runs/exp4_video/`（12 轮）的完整性核验并同步至交大云盘 `runs/`。
 3. 导出不少于 40 条具体失真记录的 `outputs/tables/error_attribution.csv`，确认列名与枚举值无拼写偏差，提交至代码仓库供角色三绘图使用。
 
 ## 7. 角色 2 入口与断点恢复
@@ -128,6 +127,19 @@
 uv run --locked --group video python -m src.video_pipeline.image_contrast_runner --config configs/exp3a_vlm_terra.yaml --sample poster_01 --max-rounds 1 --baseline-runs runs --runs-dir outputs/pilot/runs
 uv run --locked --group video python -m src.video_pipeline.image_contrast_runner --config configs/exp3a_vlm_terra.yaml --sample poster_01 --max-rounds 1 --baseline-runs runs --runs-dir outputs/pilot/runs --verify
 ```
+
+### 3A 扩样和离线验收
+
+将云盘的 16 张原图、`assets/image_manifest.csv` 和组 1 归档按原目录同步。将原 `runs/exp3a_vlm_terra.zip` 解包到本地 `runs/`，保留 8 个完整样本和 `experiment_config.json`。沿用原中转站后，在仓库根目录续跑。程序校验配置里的详细提示词、归档的请求参数与中转站标识，并校对原图。已有有效轮次会跳过。
+
+```sh
+uv run --locked --no-sync --group video python -m src.video_pipeline.image_contrast_runner --config configs/exp3a_vlm_terra.yaml
+uv run --offline --locked --no-sync --group video python -m src.video_pipeline.image_contrast_runner --config configs/exp3a_vlm_terra.yaml --verify
+```
+
+验收预期为 16 张原图、80 个新旧传递轮次和 96 条归档记录。离线校验会将每张样本第 0 轮的 PNG SHA-256 与组 1 对照。完成的归档按目录 `CS0502大作业/runs/exp3a_vlm_terra/` 同步到云盘并保留参数快照。
+
+### 视频入口与归因导出
 
 将原始动作片放进 `raw_assets/videos/` 后，用 FFmpeg 和 FFprobe 预处理。`--start` 指原片中动作开始前的取段时间。把可执行文件加入 `PATH`，或分别用 `--ffmpeg` 和 `--ffprobe` 指定路径。
 

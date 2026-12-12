@@ -169,11 +169,14 @@ def test_current_config_matrix_and_pairing():
     )
     assert short.describer == baseline.describer
     assert short.generator == baseline.generator
-    for filename in ("exp3a_vlm_terra.yaml", "exp3b_t2i_flux.yaml"):
+    for filename, expected_samples in (
+        ("exp3a_vlm_terra.yaml", baseline.samples),
+        ("exp3b_t2i_flux.yaml", short.samples),
+    ):
         contrast = load_config(CONFIGS / filename)
         assert baseline.system_prompt == contrast.system_prompt
         assert baseline.user_prompt == contrast.user_prompt
-        assert short.samples == contrast.samples
+        assert expected_samples == contrast.samples
 
 
 def test_openrouter_flux_pilot(contrast_case):
