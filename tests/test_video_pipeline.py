@@ -334,6 +334,36 @@ def test_rejects_unreadable_video(tmp_path):
         validate_video(path)
 
 
+def test_exp3a_accepts_all_baseline_image_paths():
+    experiment = load_experiment(CONFIGS / "exp3a_vlm_terra.yaml", "image")
+    paths = [sample.path.as_posix() for sample in experiment.samples]
+    assert paths == [
+        f"{category}/{category}_{number:02d}.png"
+        for category in ("photo", "comic", "poster", "chart")
+        for number in range(1, 5)
+    ]
+    image_runner.check_controls(experiment, CONFIGS / "exp1_baseline.yaml")
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "assets/images/chart/chart_05.png",
+        "assets/images/chart/chart_04.jpg",
+        "assets/images/poster/chart_04.png",
+        "assets/images/map/map_04.png",
+        "other/images/chart/chart_04.png",
+    ],
+)
+def test_image_sample_keeps_path_validation(tmp_path, entry):
+    config = yaml.safe_load((CONFIGS / "exp3a_vlm_terra.yaml").read_text(encoding="utf-8"))
+    config["samples"] = [entry]
+    path = tmp_path / "experiment.yaml"
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    with pytest.raises(ValueError, match="样本路径无效"):
+        load_experiment(path, "image")
+
+
 @pytest.mark.parametrize("response_kind", ["base64", "url"])
 @pytest.mark.parametrize("group", ["exp3a_vlm_terra", "exp3b_t2i_flux"])
 def test_independent_image_entry(tmp_path, response_kind, group):
