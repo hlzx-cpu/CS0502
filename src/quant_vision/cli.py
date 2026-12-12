@@ -1,55 +1,13 @@
 import argparse
-import csv
-import hashlib
 import json
 from pathlib import Path
 
+from .metrics import FIELDS as FIELDS, file_hash as file_hash, update_table
+from .video_optical_flow import run_video_analysis
 from .archive import IMAGE_EXPERIMENTS, available_samples, read_sample
 from .color_palette import color_metrics, extract_palette, render_barcode
 from .rendering import read_rgb, setup_font
 from .spatial_diff import render_edges, render_heatmap, spatial_metrics
-
-FIELDS = [
-    "exp_id",
-    "sample_id",
-    "category",
-    "modality",
-    "round",
-    "ssim_to_r0",
-    "ssim_to_prev",
-    "edge_iou_to_r0",
-    "hsv_corr_to_r0",
-    "hsv_bhattacharyya_to_r0",
-    "mean_saturation",
-    "palette_hex_json",
-    "optical_flow_energy",
-]
-
-
-def file_hash(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def update_table(path, rows, selected):
-    previous = []
-    if path.exists():
-        with path.open(encoding="utf-8", newline="") as stream:
-            reader = csv.DictReader(stream)
-            if reader.fieldnames != FIELDS:
-                raise ValueError(f"{path}: 已有指标表列名不符合约定")
-            previous = [row for row in reader if (row["exp_id"], row["sample_id"]) not in selected]
-    combined = previous + rows
-    keys = [(r["exp_id"], r["sample_id"], int(r["round"])) for r in combined]
-    if len(keys) != len(set(keys)):
-        raise ValueError(f"{path}: 已有指标表包含重复索引")
-    combined.sort(key=lambda row: (row["exp_id"], row["sample_id"], int(row["round"])))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    staged = path.with_suffix(".csv.tmp")
-    with staged.open("w", encoding="utf-8", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=FIELDS, lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(combined)
-    staged.replace(path)
 
 
 def run_analysis(runs_dir, output_dir, experiments, samples=None):
@@ -160,8 +118,16 @@ def main():
     parser.add_argument("--output-dir", type=Path, default=Path("outputs"))
     parser.add_argument("--experiments", nargs="+", default=["exp1_baseline", "exp2_short_prompt"])
     parser.add_argument("--samples", nargs="+", help="先验收 poster_01，再移除此参数处理已下载样本")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--include-video", action="store_true", help="静态分析完成后处理四段动作视频")
+    mode.add_argument("--video-only", action="store_true", help="仅分析组4视频")
     args = parser.parse_args()
-    rows = run_analysis(args.runs_dir, args.output_dir, args.experiments, args.samples)
+    if args.video_only:
+        rows = run_video_analysis(args.runs_dir, args.output_dir, args.samples)
+    else:
+        rows = run_analysis(args.runs_dir, args.output_dir, args.experiments, args.samples)
+        if args.include_video:
+            rows += run_video_analysis(args.runs_dir, args.output_dir)
     print(f"本次写入 {len(rows)} 行：{args.output_dir / 'tables/vision_metrics.csv'}")
 
 

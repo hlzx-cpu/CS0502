@@ -29,7 +29,9 @@ def hsv_histogram(rgb):
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
     histogram = cv2.calcHist([hsv], [0, 1, 2], None, [18, 8, 8], [0, 180, 0, 256, 0, 256])
     histogram /= histogram.sum()
-    return histogram, float(hsv[..., 1].mean() / 255)
+    # compareHist 在部分 OpenCV 版本中错误处理三维直方图的相关系数。
+    # 展成单列保留全部 1152 个 bin，避免通道解释错误产生 NaN。
+    return histogram.reshape(-1, 1), float(hsv[..., 1].mean() / 255)
 
 
 def color_metrics(original, current):
