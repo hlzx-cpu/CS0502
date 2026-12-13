@@ -334,8 +334,9 @@ def test_rejects_unreadable_video(tmp_path):
         validate_video(path)
 
 
-def test_exp3a_accepts_all_baseline_image_paths():
-    experiment = load_experiment(CONFIGS / "exp3a_vlm_terra.yaml", "image")
+@pytest.mark.parametrize("group", ["exp3a_vlm_terra", "exp3b_t2i_flux"])
+def test_contrasts_accept_all_baseline_image_paths(group):
+    experiment = load_experiment(CONFIGS / f"{group}.yaml", "image")
     paths = [sample.path.as_posix() for sample in experiment.samples]
     assert paths == [
         f"{category}/{category}_{number:02d}.png"
