@@ -46,7 +46,7 @@ def response_value(payload, selector):
     return payload.strip()
 
 
-def load_profile(path):
+def load_profile(path, *, frames=False):
     config = load_yaml(path)
     required = {
         "describe": {"path", "method", "body", "description_field"},
@@ -97,14 +97,14 @@ def load_profile(path):
     if len(set(statuses)) != len(statuses):
         raise ValueError(f"{path}: 轮询状态列表不能重叠")
     # 试填模板，发出第一个请求前发现未知占位符。
+    media_fields = ("frame_image_url",) if frames else ("video_base64", "video_data_url")
     test_variables = {
         "describe": (
             "model",
             "system_prompt",
             "user_prompt",
             "thinking_level",
-            "video_base64",
-            "video_data_url",
+            *media_fields,
         ),
         "submit": ("model", "description"),
         "poll": ("task_id",),
@@ -123,6 +123,8 @@ def load_profile(path):
             or any(char in resolved for char in "?#\\")
         ):
             raise ValueError(f"{path}: {name}.path 必须为相对接口路径")
+    if frames and "{{frame_image_url}}" not in str(config["describe"]["body"]):
+        raise ValueError(f"{path}: 抽帧配置的 describe.body 必须使用 frame_image_url")
     return config
 
 
@@ -154,6 +156,17 @@ class VideoRelay(RelayHTTP):
         if len(raw) > UPLOAD_LIMIT:
             raise RelayError("video_describe", "上一轮视频超过 10 MB，无法直接提交")
         encoded = b64encode(raw).decode("ascii")
+        description, _, _ = self._describe(
+            experiment,
+            {"video_base64": encoded, "video_data_url": "data:video/mp4;base64," + encoded},
+        )
+        return description
+
+    def describe_frames(self, experiment, jpeg):
+        encoded = b64encode(jpeg).decode("ascii")
+        return self._describe(experiment, {"frame_image_url": "data:image/jpeg;base64," + encoded})
+
+    def _describe(self, experiment, media):
         response, payload = self._call(
             "describe",
             "describer",
@@ -162,14 +175,14 @@ class VideoRelay(RelayHTTP):
                 "system_prompt": experiment.system_prompt,
                 "user_prompt": experiment.user_prompt,
                 "thinking_level": experiment.thinking_level,
-                "video_base64": encoded,
-                "video_data_url": "data:video/mp4;base64," + encoded,
+                **media,
             },
         )
         try:
-            return response_value(payload, self.profile["describe"]["description_field"])
+            description = response_value(payload, self.profile["describe"]["description_field"])
         except (IndexError, KeyError, TypeError, ValueError):
             raise RelayError("video_describe", "缺少有效视频描述", response) from None
+        return description, response, payload
 
     def submit(self, experiment, description):
         response, payload = self._call(
@@ -226,6 +239,7 @@ def run(
     confirmed_unsent=None,
     confirmed_failed=None,
     recovered_task=None,
+    reviewed_description=None,
 ):
     recipe = snapshot_for(
         experiment, thinking_level=experiment.thinking_level, relay_protocol=relay.profile
@@ -247,9 +261,15 @@ def run(
                 ):
                     raise ValueError(f"{target}: 发现缺轮，先从原归档恢复")
 
+                previous = target.parent / f"round_{number - 1:02d}" / "video.mp4"
+                reviewed = (
+                    reviewed_description(sample, number, previous) if reviewed_description else None
+                )
                 state_path = state / sample.sample_id / target.name / "pending.json"
                 staged = state_path.with_name("video.mp4")
                 pending = read_json(state_path) if state_path.exists() else {}
+                if reviewed and pending and pending["description"] != reviewed[0]:
+                    raise ValueError(f"{target}: 待提交描述与已审核描述不一致")
                 task_id = pending.get("task_id")
                 if recovered_task and recovered_task[0] == number:
                     if not pending or task_id:
@@ -273,13 +293,16 @@ def run(
                 started = monotonic()
                 try:
                     if not pending:
-                        previous = target.parent / f"round_{number - 1:02d}" / "video.mp4"
-                        description = relay.describe(experiment, previous)
+                        if reviewed:
+                            description, elapsed = reviewed
+                        else:
+                            description = relay.describe(experiment, previous)
+                            elapsed = monotonic() - started
                         pending = new_round_state(
                             state_path,
                             {
                                 "description": description,
-                                "elapsed_describer_sec": monotonic() - started,
+                                "elapsed_describer_sec": elapsed,
                                 "elapsed_generator_sec": 0,
                             },
                         )

@@ -71,7 +71,7 @@
 | `configs/exp4_video.yaml` | 实验组四配置：`describer: gemini-4-hydrogen`（思考强度 `high`）、`generator: wan-3.0`（可由环境变量或 YAML 覆盖中转站具体模型标识与异步接口路径）、`rounds: 3`、时序三段式提示词。 |
 | `src/video_pipeline/prepare_videos.py` | 读取原始拍摄视频，使用 `opencv-python` 或 `ffmpeg` 校验并统一裁剪至 4 秒、24fps、分辨率宽边 1280 像素以内的标准 MP4，确保文件体积在 10 MB 以内以便接口快速直传。 |
 | `src/video_pipeline/image_contrast_runner.py` | 独立执行实验组 3A 与 3B 的图像 5 轮传递与断点续跑（兼容 Base64 与 URL 两种图片返回格式，经 `Pillow` 解码验证保存为 `image.png`）。 |
-| `src/video_pipeline/video_runner.py` | 执行实验组四短视频 3 轮传递：将上一轮 `video.mp4` 编码为 `data:video/mp4;base64,...` 传入 `gemini-4-hydrogen` 获取描述文本，随后提交 `Wan 3.0` 视频生成任务并轮询下载保存为 `video.mp4`，用 `cv2.VideoCapture` 验证总帧数大于 10 才可确认为已完成。 |
+| `src/video_pipeline/video_runner.py`、`src/video_pipeline/frame_workflow.py` | 正式批次用带时标的 JPEG 拼图向 `gemini-4-hydrogen` 请求描述，审核后交给 `Wan 3.0`。原生 MP4 入口与抽帧入口共用任务提交、轮询、恢复和视频归档。 |
 | `src/video_pipeline/attribution_exporter.py` | 自动扫描交大云盘同步回来的 `exp1_baseline`、`exp3a_vlm_terra`、`exp3b_t2i_flux`、`exp4_video` 数据，生成样本逐轮描述对比 Markdown 汇总视图，并校验导出 `outputs/tables/error_attribution.csv`。 |
 | `tests/test_video_pipeline.py` | 测试视频帧可读性验证逻辑、断点判定逻辑、归因 CSV 字段合法性校验及接口客户端参数构造。 |
 
@@ -170,9 +170,38 @@ uv run --locked --group video python -m src.video_pipeline.attribution_exporter
 uv run --locked --group video python -m src.video_pipeline.attribution_exporter --annotations outputs/attribution/annotations.csv
 ```
 
-### 组 4 正式批次的离线抽帧复验
+### 组 4 正式抽帧流程
+
+正式入口为 `src.video_pipeline.frame_workflow`，接口模板为 `configs/exp4_video_frames_relay.yaml`，沿用 `configs/exp4_video.yaml` 的系统提示词、用户提示词、`gemini-4-hydrogen` 和 `high`。Wan 的正式接口模型是 `wan3.0-video`，使用 4 秒、720P、16:9 和 `prompt_extend: false`。逐轮元数据的生成模型仍记为 `wan-3.0`。
+
+先执行 `uv sync --locked --group video`。原片放在 `assets/videos/`，Arial Regular 默认取 Windows 的 `C:/Windows/Fonts/arial.ttf`，其他系统可用 `--font` 指定字体文件。复用本机 `.env` 的 `VIDEO_RELAY_DESCRIBER_BASE_URL`、`VIDEO_RELAY_GENERATOR_BASE_URL` 和对应的 `_API_KEY`。CodeRelay 的地址按正式批次填写到站点根路径，`/v1/chat/completions` 已在接口模板中。Wan 使用同一批次的接口根地址。准备阶段写入中转站标识供续跑核对，密钥保留在本机。
+
+以下 PowerShell 命令从仓库根目录运行，使用新目录复跑挥手样本第 1 轮。之后对各样本依次改为第 2、3 轮。
+
+```powershell
+$roundArgs = @('--sample', 'action_01_wave', '--round', '1', '--runs-dir', 'outputs/group4_repro/runs', '--evidence-dir', 'outputs/group4_repro/evidence')
+uv run --locked --group video python -m src.video_pipeline.frame_workflow prepare @roundArgs
+uv run --locked --group video python -m src.video_pipeline.frame_workflow describe @roundArgs
+# 查看 evidence/action_01_wave/round_01 中的拼图及描述，确认描述来自画面。
+uv run --locked --group video python -m src.video_pipeline.frame_workflow approve @roundArgs
+uv run --locked --group video python -m src.video_pipeline.frame_workflow generate @roundArgs
+```
+
+`prepare` 保存 JPEG 和采样清单，`describe` 保存原始描述、请求 ID 和用量回执，`approve` 将审核绑定到拼图与描述的 SHA-256。`generate` 核对审核结果后提交 Wan，保存任务 ID，再轮询、下载和校验 MP4。已完成的轮次和已有的 Gemini 成功回执会直接复用。旧的原生 MP4 入口仍可用。
+
+失败记录位于所选 `--runs-dir` 下的 `.role2/exp4_video/failures.jsonl`，包含样本、轮次、阶段及可用的请求或任务 ID。对已保存 ID 的轮次，原样重跑 `generate` 会恢复轮询。在中转站查到已受理的任务 ID 时加 `--recover-task TASK_ID`。确认未受理后加 `--confirmed-unsent`，已记录终止的任务经确认后加 `--confirmed-failed`。Gemini 明确返回 503 时按正式批次间隔至多尝试三次。429 需等待中转站恢复，再重新调用 `describe`。证据目录逐次保存 Gemini 尝试状态，成功后保留描述和回执。
+
+### 组 4 正式批次的离线验收
 
 正式批次的本机脚本为 `../.codex-runtime/group4_frames_20261209.py`。`prepare()` 生成拼图与 `input.json`，`describe()` 将拼图放入描述请求。本入口按这两个函数、归档中的 `runs/exp4_video/input_protocol.json` 和 `outputs/group4_frame_evidence_20261209/` 的逐轮记录复现输入规格。先从项目云盘取回组 4 正式批次和抽帧证据包，将内容解包到上述两个目录。复验入口读取本地文件，把新生成的 `input_frames_4fps.jpg` 和 `input.json` 写到指定的新目录。
+
+在已安装依赖的环境中，按下列命令核对全部既有正式结果。验收读取正式归档和证据，在临时目录重建拼图，逐轮核对原片、采样时间、JPEG、描述、视频和元数据。
+
+```powershell
+uv run --offline --locked --no-sync --group video python -X utf8 -m src.video_pipeline.frame_workflow verify --assets-dir assets/videos --runs-dir runs --evidence-dir outputs/group4_frame_evidence_20261209
+```
+
+Windows 实测通过 4 段原片、12 个传递轮次和 16 条视频归档记录，12 张拼图均为 17 帧。逐轮重建 JPEG 的 SHA-256、采样时间、描述文本及用时与正式证据和归档一致。
 
 - OpenCV 按视频帧率 `fps` 和总帧数 `N` 计算帧号。对 `i = 0, …, int(4 * N / fps)` 取 `min(N - 1, round(i * fps / 4))`，追加 `N - 1` 后去重排序。每张图的时标来自解码帧号除以 `fps`。清单保留三位小数，画面使用两位小数与秒单位（例如 `3.96 s`）。
 - `action_03_point` 和 `action_04_heart` 的第 1 轮从补边后的 `round_00/video.mp4` 读取 1280 × 720 画面，保留横坐标 `[438, 842)` 和全部纵坐标，得到 404 × 720 画面。它们使用 214 × 380 的图格。其余轮次保留全画幅，使用 376 × 212 的图格。
