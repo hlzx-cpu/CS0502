@@ -1,0 +1,17 @@
+exp_id,sample_id,category,round,describer,generator,prompt_mode,clip_video_sim_to_r0,temporal_frame_consistency,bge_text_sim_to_r1
+exp4_video,action_01_wave,action_video,0,,,video_temporal,1.00000000,0.98501146,
+exp4_video,action_01_wave,action_video,1,gemini-4-hydrogen,wan-3.0,video_temporal,0.69781601,0.96601242,1.00000000
+exp4_video,action_01_wave,action_video,2,gemini-4-hydrogen,wan-3.0,video_temporal,0.66103578,0.96297187,0.85843003
+exp4_video,action_01_wave,action_video,3,gemini-4-hydrogen,wan-3.0,video_temporal,0.65391636,0.97073364,0.87470341
+exp4_video,action_02_drink,action_video,0,,,video_temporal,1.00000000,0.95694882,
+exp4_video,action_02_drink,action_video,1,gemini-4-hydrogen,wan-3.0,video_temporal,0.85474783,0.94822341,1.00000000
+exp4_video,action_02_drink,action_video,2,gemini-4-hydrogen,wan-3.0,video_temporal,0.81157619,0.96063983,0.81771028
+exp4_video,action_02_drink,action_video,3,gemini-4-hydrogen,wan-3.0,video_temporal,0.78970718,0.95338118,0.82907104
+exp4_video,action_03_point,action_video,0,,,video_temporal,1.00000000,0.97836369,
+exp4_video,action_03_point,action_video,1,gemini-4-hydrogen,wan-3.0,video_temporal,0.85962057,0.97043455,1.00000000
+exp4_video,action_03_point,action_video,2,gemini-4-hydrogen,wan-3.0,video_temporal,0.85546350,0.97043794,0.96438682
+exp4_video,action_03_point,action_video,3,gemini-4-hydrogen,wan-3.0,video_temporal,0.73412621,0.96862572,0.89021373
+exp4_video,action_04_heart,action_video,0,,,video_temporal,1.00000000,0.97888988,
+exp4_video,action_04_heart,action_video,1,gemini-4-hydrogen,wan-3.0,video_temporal,0.75358343,0.97394794,1.00000000
+exp4_video,action_04_heart,action_video,2,gemini-4-hydrogen,wan-3.0,video_temporal,0.68738604,0.98004234,0.82793903
+exp4_video,action_04_heart,action_video,3,gemini-4-hydrogen,wan-3.0,video_temporal,0.69685769,0.97519022,0.84847403
