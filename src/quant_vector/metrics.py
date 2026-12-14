@@ -9,7 +9,7 @@ from PIL import Image
 from skimage.metrics import structural_similarity
 from umap import UMAP
 
-from src.video_pipeline.archive import hash_media, read_json, read_round, round_path
+from src.video_pipeline.archive import hash_media, load_yaml, read_json, read_round, round_path
 
 IMAGE_GROUPS = (
     "exp1_baseline",
@@ -19,6 +19,16 @@ IMAGE_GROUPS = (
 )
 VIDEO_GROUP = "exp4_video"
 IMAGE_CATEGORIES = ("photo", "comic", "poster", "chart")
+CONFIG_FILES = {
+    "exp1_baseline": "exp1_baseline.yaml",
+    "exp2_short_prompt": "exp2_short_prompt_16.yaml",
+    "exp3a_vlm_terra": "exp3a_vlm_terra.yaml",
+    "exp3b_t2i_flux": "exp3b_t2i_flux.yaml",
+    "exp4_video": "exp4_video.yaml",
+}
+# 组 2 的 chart_04 第 2 轮理解端连续超长被 30 字符规则拒绝，正式归档仅保留第 0 至 1 轮。
+PARTIAL_MAX_ROUNDS = {("exp2_short_prompt", "chart_04"): 1}
+FORMAL_IMAGE_SAMPLES = tuple(f"{kind}_{i:02d}" for kind in IMAGE_CATEGORIES for i in range(1, 5))
 VIDEO_SAMPLES = ("action_01_wave", "action_02_drink", "action_03_point", "action_04_heart")
 IDENTITY = ("exp_id", "sample_id", "category", "round", "describer", "generator", "prompt_mode")
 IMAGE_COLUMNS = IDENTITY + (
@@ -52,12 +62,33 @@ def check_media_size(path: Path) -> None:
         raise ValueError(f"{path}: 媒体文件为空")
 
 
+def config_samples(configs_dir: Path | None, exp_id: str) -> tuple[str, ...]:
+    if configs_dir is not None:
+        config_path = configs_dir / CONFIG_FILES[exp_id]
+        if config_path.is_file():
+            entries = load_yaml(config_path)["samples"]
+            return tuple(Path(entry).stem for entry in entries)
+    return VIDEO_SAMPLES if exp_id == VIDEO_GROUP else FORMAL_IMAGE_SAMPLES
+
+
 def load_experiment(root: Path, exp_id: str, samples: tuple[str, ...], rounds: int):
     snapshot = read_json(root / exp_id / "experiment_config.json")
     modality = "video" if exp_id == VIDEO_GROUP else "image"
     for sample in samples:
+        sample_dir = root / exp_id / sample
+        max_round = PARTIAL_MAX_ROUNDS.get((exp_id, sample), rounds)
+        existing_rounds = sorted(
+            path.name
+            for path in sample_dir.iterdir()
+            if path.is_dir() and path.name.startswith("round_")
+        )
+        expected_rounds = [f"round_{number:02d}" for number in range(max_round + 1)]
+        if existing_rounds != expected_rounds:
+            raise ValueError(
+                f"{sample_dir}: 归档轮次为 {existing_rounds}，预期为 {expected_rounds}"
+            )
         sequence = []
-        for number in range(rounds + 1):
+        for number in range(max_round + 1):
             directory = round_path(root, exp_id, sample, number)
             expected = {
                 "exp_id": exp_id,
@@ -74,12 +105,16 @@ def load_experiment(root: Path, exp_id: str, samples: tuple[str, ...], rounds: i
         yield sequence
 
 
-def load_inputs(root: Path, image_sample: str | None = None, video_sample: str | None = None):
+def load_inputs(
+    root: Path,
+    image_sample: str | None = None,
+    video_sample: str | None = None,
+    configs_dir: Path | None = Path("configs"),
+):
     images = []
     originals = {}
     for exp_id in IMAGE_GROUPS:
-        count = 4 if exp_id == IMAGE_GROUPS[0] else 2
-        samples = tuple(f"{kind}_{i:02d}" for kind in IMAGE_CATEGORIES for i in range(1, count + 1))
+        samples = config_samples(configs_dir, exp_id)
         if image_sample is not None:
             if image_sample not in samples:
                 raise ValueError(f"{image_sample}: 试跑需要四组共同拥有的图像样本")
@@ -91,10 +126,11 @@ def load_inputs(root: Path, image_sample: str | None = None, video_sample: str |
             if originals.setdefault(sample, digest) != digest:
                 raise ValueError(f"{original.path}: 配对样本的原图与基准组不一致")
             images.append(sequence)
-    if video_sample is not None and video_sample not in VIDEO_SAMPLES:
+    video_list = config_samples(configs_dir, VIDEO_GROUP)
+    if video_sample is not None and video_sample not in video_list:
         raise ValueError(f"{video_sample}: 不在正式视频样本清单中")
     videos = list(
-        load_experiment(root, VIDEO_GROUP, (video_sample,) if video_sample else VIDEO_SAMPLES, 3)
+        load_experiment(root, VIDEO_GROUP, (video_sample,) if video_sample else video_list, 3)
     )
     return images, videos
 

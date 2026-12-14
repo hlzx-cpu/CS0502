@@ -39,16 +39,29 @@ LABELS = {
 }
 INK = "#223247"
 GRID = "#DFE5EA"
+CJK_FONTS = (
+    "Microsoft YaHei",
+    "SimHei",
+    "PingFang SC",
+    "Hiragino Sans GB",
+    "Songti SC",
+    "STHeiti",
+    "Heiti SC",
+    "Heiti TC",
+    "Noto Sans CJK SC",
+    "Source Han Sans SC",
+    "Arial Unicode MS",
+)
 
 
 def configure_fonts() -> None:
     plt.switch_backend("Agg")
     installed = {entry.name for entry in font_manager.fontManager.ttflist}
-    fonts = [
-        name for name in ("Microsoft YaHei", "SimHei", "Noto Sans CJK SC") if name in installed
-    ]
+    fonts = [name for name in CJK_FONTS if name in installed]
     if not fonts:
-        raise RuntimeError("请安装微软雅黑、黑体或 Noto Sans CJK SC 以绘制中文统计图")
+        raise RuntimeError(
+            "请安装微软雅黑、黑体、苹方（PingFang SC）、冬青黑体、宋体或 Noto Sans CJK SC 以绘制中文统计图"
+        )
     mpl.rcParams.update(
         {
             "font.family": fonts,
@@ -195,7 +208,13 @@ def umap_figure(baseline: pd.DataFrame):
         ]
     )
     axis.legend(handles=legend, ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.12))
-    axis.set(title="基准组图像的逐轮语义轨迹", xlabel="UMAP 1", ylabel="UMAP 2", aspect="equal")
+    sample_count = baseline["sample_id"].nunique()
+    axis.set(
+        title=f"基准组 {sample_count} 张图像的逐轮语义轨迹",
+        xlabel="UMAP 1",
+        ylabel="UMAP 2",
+        aspect="equal",
+    )
     axis.grid(alpha=0.55)
     axis.autoscale_view()
     axis.margins(0.12)
@@ -303,12 +322,35 @@ def curve(axis, data: pd.DataFrame, metric: str, color: str, label: str, style: 
     )
 
 
+def complete_paired_samples(
+    baseline: pd.DataFrame, comparing: pd.DataFrame, expected_rounds: int = 6
+) -> tuple[list[str], list[str]]:
+    base_complete = {
+        sample for sample, group in baseline.groupby("sample_id") if len(group) == expected_rounds
+    }
+    comp_counts = comparing.groupby("sample_id").size()
+    complete = sorted(
+        sample
+        for sample, count in comp_counts.items()
+        if count == expected_rounds and sample in base_complete
+    )
+    incomplete = sorted(sample for sample, count in comp_counts.items() if count < expected_rounds)
+    return complete, incomplete
+
+
 def curves_figure(data: pd.DataFrame, baseline: pd.DataFrame):
-    figure, grid = plt.subplots(2, 2, figsize=(12, 8.5), layout="constrained", sharex=True)
+    figure, grid = plt.subplots(2, 2, figsize=(12.2, 8.7), layout="constrained", sharex=True)
     axes = grid.ravel()
     for category, (label, color) in CATEGORIES.items():
-        curve(axes[0], baseline[baseline["category"] == category], "clip_sim_to_r0", color, label)
-    axes[0].set_title("A  基准组的四类图像", loc="left")
+        subset = baseline[baseline["category"] == category]
+        curve(
+            axes[0],
+            subset,
+            "clip_sim_to_r0",
+            color,
+            f"{label}（{subset['sample_id'].nunique()} 张）",
+        )
+    axes[0].set_title(f"A  基准组的四类图像（共 {baseline['sample_id'].nunique()} 张）", loc="left")
     for axis, experiment, secondary, title in zip(
         axes[1:],
         (SHORT, TERRA, FLUX),
@@ -316,13 +358,21 @@ def curves_figure(data: pd.DataFrame, baseline: pd.DataFrame):
         ("B  描述详略", "C  替换理解模型", "D  替换生成模型"),
         strict=True,
     ):
-        comparing = data[data["exp_id"] == experiment]
-        paired = baseline[baseline["sample_id"].isin(comparing["sample_id"])]
+        raw_comparing = data[data["exp_id"] == experiment]
+        complete, incomplete = complete_paired_samples(baseline, raw_comparing)
+        comparing = raw_comparing[raw_comparing["sample_id"].isin(complete)]
+        paired = baseline[baseline["sample_id"].isin(complete)]
         for group, subset in ((BASE, paired), (experiment, comparing)):
             name, color = GROUPS[group]
             curve(axis, subset, "clip_sim_to_r0", color, f"{name} · 图像")
             curve(axis, subset, secondary, color, f"{name} · {LABELS[secondary]}", "--")
-        axis.set_title(f"{title}（{comparing['sample_id'].nunique()} 张配对原图）", loc="left")
+        note = f"{len(complete)} 对完整五轮"
+        if secondary == "ocr_char_recall_to_r0":
+            ocr_count = paired[paired["round"] == 0]["ocr_char_recall_to_r0"].notna().sum()
+            note += f"，字符 {ocr_count} 对"
+        if incomplete:
+            note += f"；{'、'.join(incomplete)} 缺第 2–5 轮"
+        axis.set_title(f"{title}（{note}）", loc="left", fontsize=10)
     for axis in axes:
         axis.set_xticks(range(6))
         axis.set_ylabel("相似度或保留率")
@@ -342,7 +392,9 @@ def radar_figure(baseline: pd.DataFrame):
     styles = ((1, "-", 0.22), (3, "--", 0.14), (5, "-.", 0.09))
     for axis, (category, (label, color)) in zip(axes, CATEGORIES.items(), strict=True):
         data = baseline[baseline["category"] == category]
-        axis.set_title(label, pad=24)
+        sample_count = data["sample_id"].nunique()
+        ocr_count = data[data["round"] == 0]["ocr_char_recall_to_r0"].notna().sum()
+        axis.set_title(f"{label}（{sample_count} 张，字符 {ocr_count} 张）", pad=24)
         if data.empty:
             axis.set_axis_off()
             continue

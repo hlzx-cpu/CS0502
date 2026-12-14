@@ -11,7 +11,7 @@ uv run --locked --group vector python -m src.quant_vector.cli --runs-dir runs --
 
 分析在本地 CPU 上运行，调用 `OFA-Sys/chinese-clip-vit-base-patch16`、`BAAI/bge-small-zh-v1.5` 与 `RapidOCR` ONNXRuntime。已缓存公开模型权重的环境可设置 `HF_HUB_OFFLINE=1` 离线运行。动作视频按片长均匀抽取 8 帧。
 
-全量运行产出 240 条图像指标（`outputs/tables/vector_metrics.csv`）、16 条视频指标（`outputs/tables/video_vector_metrics.csv`）、四组 300 DPI PNG 与矢量 PDF 统计图，以及交互式轨迹数据（`outputs/figures/umap_trajectories_plotly.json`）。仅重绘统计图时附加 `--plots-only`；使用 `--image-sample poster_01 --video-sample action_01_wave --output-dir outputs/role3-pilot` 可执行单样本试跑。
+全量运行产出 380 条图像指标（`outputs/tables/vector_metrics.csv`，其中组 2 `chart_04` 仅含第 0 至 1 轮）、16 条视频指标（`outputs/tables/video_vector_metrics.csv`）、四组 300 DPI PNG 与矢量 PDF 统计图，以及 64 条交互式轨迹数据（`outputs/figures/umap_trajectories_plotly.json`）。仅重绘统计图时附加 `--plots-only`；使用 `--image-sample poster_01 --video-sample action_01_wave --output-dir outputs/role3-pilot` 可执行单样本试跑。
 
 ## 编译项目报告 PDF
 

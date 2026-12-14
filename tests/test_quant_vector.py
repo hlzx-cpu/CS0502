@@ -2,13 +2,16 @@ import subprocess
 import sys
 from pathlib import Path
 
-import cv2
-import numpy as np
-import pandas as pd
 import pytest
 from PIL import Image, ImageDraw
 
-from src.quant_vector.metrics import (
+pytest.importorskip("umap", reason="角色 3 测试需要 vector 依赖组")
+
+import cv2  # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+
+from src.quant_vector.metrics import (  # noqa: E402
     characters,
     character_recall,
     load_inputs,
@@ -16,6 +19,7 @@ from src.quant_vector.metrics import (
     video_frames,
     visual_features,
 )
+from src.quant_vector.plotter import CJK_FONTS, complete_paired_samples  # noqa: E402
 
 RUNS = Path("runs")
 
@@ -50,12 +54,32 @@ def test_hsv_histogram_correlation_matches_pearson():
     assert corr == pytest.approx(expected, abs=1e-6)
 
 
+def test_plotter_fonts_include_macos_cjk_and_paired_filter():
+    assert {"PingFang SC", "Hiragino Sans GB", "Songti SC"} <= set(CJK_FONTS)
+    baseline = pd.DataFrame(
+        {"sample_id": ["poster_01"] * 6 + ["chart_04"] * 6, "round": list(range(6)) * 2}
+    )
+    short = pd.DataFrame(
+        {"sample_id": ["poster_01"] * 6 + ["chart_04"] * 2, "round": [*range(6), 0, 1]}
+    )
+    complete, incomplete = complete_paired_samples(baseline, short)
+    assert complete == ["poster_01"]
+    assert incomplete == ["chart_04"]
+
+
 @pytest.mark.skipif(not RUNS.is_dir(), reason="需要本地正式实验归档")
 def test_formal_archive_contract():
     images, videos = load_inputs(RUNS)
-    assert (len(images), len(videos)) == (40, 4)
-    assert sum(map(len, images)) == 240
+    assert (len(images), len(videos)) == (64, 4)
+    assert sum(map(len, images)) == 380
     assert sum(map(len, videos)) == 16
+    lengths = {
+        (seq[0].metadata["exp_id"], seq[0].metadata["sample_id"]): len(seq) for seq in images
+    }
+    assert lengths[("exp2_short_prompt", "chart_04")] == 2
+    assert all(
+        count == 6 for key, count in lengths.items() if key != ("exp2_short_prompt", "chart_04")
+    )
     assert all(len(video_frames(record.path)) == 8 for record in videos[0])
 
 

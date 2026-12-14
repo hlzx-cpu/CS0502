@@ -8,7 +8,7 @@
   date: "2026 年 12 月",
   kpis: (
     (value: "5 组", label: "控制变量实验"),
-    (value: "240 条", label: "静态图像量化记录"),
+    (value: "380 条", label: "静态图像量化记录"),
     (value: "16 条", label: "动作视频时序记录"),
     (value: "81 条", label: "人工失真归因证据"),
   ),
