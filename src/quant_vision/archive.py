@@ -28,6 +28,7 @@ IMAGE_LABELS = dict(
     )
 )
 IMAGE_ROUNDS = tuple(f"round_{i:02d}" for i in range(6))
+PARTIAL_IMAGE_SAMPLE = ("exp2_short_prompt", "chart_04")
 
 
 @dataclass
@@ -41,7 +42,7 @@ class RoundRecord:
         return self.path / "image.png"
 
 
-def read_sample(runs_dir, exp_id, sample_id):
+def read_sample(runs_dir, exp_id, sample_id, *, allow_incomplete=False):
     root = Path(runs_dir) / exp_id
     snapshot_path = root / "experiment_config.json"
     snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
@@ -50,11 +51,14 @@ def read_sample(runs_dir, exp_id, sample_id):
         raise ValueError(f"{snapshot_path}: 缺少实验参数字段")
     sample_dir = root / sample_id
     actual = {path.name for path in sample_dir.glob("round_*") if path.is_dir()}
-    if actual != set(IMAGE_ROUNDS):
+    is_prefix = 2 <= len(actual) < len(IMAGE_ROUNDS) and actual == set(IMAGE_ROUNDS[: len(actual)])
+    if actual != set(IMAGE_ROUNDS) and not (
+        allow_incomplete and (exp_id, sample_id) == PARTIAL_IMAGE_SAMPLE and is_prefix
+    ):
         raise ValueError(f"{sample_dir}: 需要完整的 round_00 至 round_05，实际为 {sorted(actual)}")
     records = []
     category = None
-    for number in range(6):
+    for number in range(len(actual)):
         path = sample_dir / f"round_{number:02d}"
         metadata = json.loads((path / "metadata.json").read_text(encoding="utf-8"))
         if not isinstance(metadata, dict) or metadata.keys() != METADATA_FIELDS:
@@ -98,7 +102,7 @@ def available_samples(runs_dir, exp_id):
 
 
 def incomplete_sample_note(runs_dir, exp_id, sample_id):
-    if (exp_id, sample_id) != ("exp2_short_prompt", "chart_04"):
+    if (exp_id, sample_id) != PARTIAL_IMAGE_SAMPLE:
         return None
     folder = Path(runs_dir) / exp_id / sample_id
     actual = {path.name for path in folder.glob("round_*") if path.is_dir()}

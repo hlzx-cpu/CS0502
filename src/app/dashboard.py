@@ -73,21 +73,52 @@ def render_semantic_page(runs, outputs):
         if not options:
             st.info("已读取语义轨迹，请同步对应的图像归档。")
             return
-        st.caption(f"角色 3 已交付 {sum(map(len, groups.values()))} 条轨迹。每个点对应一轮。")
-        exp = st.selectbox("语义实验组", options, format_func=IMAGE_LABELS.get, key="semantic_exp")
-        sample = st.selectbox("语义样本", sorted(groups[exp]), key="semantic_sample")
-        records = read_sample(runs, exp, sample)
+        st.subheader("每一轮的语义位置")
+        st.caption(
+            f"{semantic['total']} 条轨迹，含 {semantic['complete']} 条完整传递链。每个点对应一轮。"
+        )
+        left, right = st.columns(2)
+        exp = left.selectbox(
+            "语义实验组", options, format_func=IMAGE_LABELS.get, key="semantic_exp"
+        )
+        samples = sorted(groups[exp])
+        sample = right.selectbox(
+            "语义样本",
+            samples,
+            index=samples.index("poster_01") if "poster_01" in samples else 0,
+            key="semantic_sample",
+        )
+        records = read_sample(runs, exp, sample, allow_incomplete=True)
         trace = groups[exp][sample].copy()
+        if len(trace["x"]) != len(records):
+            raise ValueError(f"{sample} 的语义轨迹与图片归档轮次不一致。")
         trace["hovertext"] = [escape((record.description or "原始图片")[:72]) for record in records]
         figure = go.Figure(data=[trace], layout=semantic["layout"])
     except (OSError, ValueError, KeyError, TypeError) as error:
         st.warning(f"语义轨迹暂时无法读取。{error}")
         return
-    figure.update_layout(title=None, height=425)
-    st.plotly_chart(figure, width="stretch")
-    for column, record in zip(st.columns(6), records):
-        with column:
-            show_image(record.image_path, f"第 {record.metadata['round']} 轮")
+    note = incomplete_sample_note(runs, exp, sample)
+    if note:
+        st.warning(note)
+    plot, detail = st.columns([3, 2])
+    with plot:
+        st.markdown("**UMAP 语义轨迹**")
+        st.plotly_chart(figure, width="stretch", config={"displaylogo": False})
+        st.caption("连线按传递顺序连接各轮，悬停查看轮次和描述。")
+    with detail:
+        number = st.radio(
+            "查看轮次",
+            list(range(len(records))),
+            index=len(records) - 1,
+            format_func=lambda value: f"第 {value} 轮",
+            horizontal=True,
+            key=f"semantic_round_{exp}_{sample}",
+        )
+        st.metric("与原始图片的 CLIP 相似度", f"{trace['customdata'][number][1]:.3f}")
+        show_image(records[number].image_path, f"第 {number} 轮")
+        if records[number].description:
+            with st.expander("本轮模型描述"):
+                st.write(records[number].description)
 
 
 def render_static_tabs(runs, outputs, tabs):
@@ -100,13 +131,7 @@ def render_static_tabs(runs, outputs, tabs):
             exp_id = st.selectbox(
                 "实验组", experiments, format_func=IMAGE_LABELS.get, key="experiment"
             )
-            samples = []
-            for sample in available_samples(runs, exp_id):
-                note = incomplete_sample_note(runs, exp_id, sample)
-                if note:
-                    st.caption(note)
-                else:
-                    samples.append(sample)
+            samples = available_samples(runs, exp_id)
             if not samples:
                 raise ValueError("当前实验目录没有样本。")
             sample_id = st.selectbox(
@@ -115,17 +140,22 @@ def render_static_tabs(runs, outputs, tabs):
                 index=samples.index("poster_01") if "poster_01" in samples else 0,
                 key="sample",
             )
-            number = st.select_slider("传递轮次", options=list(range(6)), value=5, key="round")
+            records = read_sample(runs, exp_id, sample_id, allow_incomplete=True)
+            rounds = list(range(len(records)))
+            if "round" in st.session_state and st.session_state["round"] not in rounds:
+                st.session_state["round"] = rounds[-1]
+            number = st.select_slider("传递轮次", options=rounds, value=rounds[-1], key="round")
             st.caption(f"本组可查看 {len(samples)} 条传递链。")
             st.caption("先选择图像实验与样本；视频页可以独立选择动作。")
-        records = read_sample(runs, exp_id, sample_id)
     except (OSError, ValueError, KeyError) as error:
         for position in (0, 1, 4):
             with tabs[position]:
                 st.error(f"归档校验失败：{error}")
         return
     current = records[number]
-    status = analysis_status(outputs, runs, exp_id, sample_id)
+    status = incomplete_sample_note(runs, exp_id, sample_id) or analysis_status(
+        outputs, runs, exp_id, sample_id
+    )
     with tabs[0]:
         st.subheader(f"{exp_id} / {sample_id} / 第 {number} 轮")
         st.caption(f"当前图片：{exp_id}/{sample_id}/round_{number:02d}/image.png")
@@ -145,8 +175,8 @@ def render_static_tabs(runs, outputs, tabs):
         with right:
             st.markdown("**当前轮次描述**")
             st.write(current.description if number else "第 0 轮仅保存原始图片，没有模型描述。")
-        with st.expander("查看第 0–5 轮完整序列"):
-            for column, record in zip(st.columns(6), records):
+        with st.expander(f"查看第 0–{len(records) - 1} 轮图片"):
+            for column, record in zip(st.columns(len(records)), records):
                 with column:
                     show_image(record.image_path, f"第 {record.metadata['round']} 轮")
         if status:
@@ -226,9 +256,16 @@ def render_static_tabs(runs, outputs, tabs):
                     mime="text/csv",
                 )
     with tabs[4]:
+        if len(records) < 6:
+            st.info("请选择已完成第 5 轮的样本参与竞猜。")
+            return
         st.write("根据第 5 轮图片，猜一猜原始图片保留了哪些线索。")
         show_image(records[5].image_path, f"{exp_id} · 第 5 轮")
-        alternatives = [candidate for candidate in samples if candidate != sample_id][:3]
+        alternatives = [
+            candidate
+            for candidate in samples
+            if candidate != sample_id and not incomplete_sample_note(runs, exp_id, candidate)
+        ][:3]
         candidates = sorted([sample_id, *alternatives])
         st.caption("候选样本编号：" + "、".join(candidates))
         reveal_key = f"quiz_revealed_{exp_id}_{sample_id}"

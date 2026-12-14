@@ -9,12 +9,13 @@ from urllib.parse import quote
 
 from plotly.offline import get_plotlyjs
 
-from src.app.semantic import read_semantic_data
+from src.app.semantic import read_semantic_data, read_video_vectors
 from src.quant_vision.archive import (
     IMAGE_EXPERIMENTS,
     IMAGE_LABELS,
     available_samples,
     incomplete_sample_note,
+    read_sample,
 )
 from src.quant_vision.metrics import paired_image_samples, read_analysis_manifest
 
@@ -46,6 +47,16 @@ def export(target):
             note = incomplete_sample_note(runs, exp, sample)
             if note:
                 notes[exp] = note
+                data[exp][sample] = {
+                    "note": note,
+                    "rounds": [
+                        {
+                            "media": url(record.image_path),
+                            "description": record.description or "第 0 轮为原始素材。",
+                        }
+                        for record in read_sample(runs, exp, sample, allow_incomplete=True)
+                    ],
+                }
                 continue
             folder = runs / exp / sample
             audit = read_analysis_manifest(runs, outputs, exp, sample)
@@ -83,6 +94,7 @@ def export(target):
         for samples in data.values()
         for sample in samples.values()
         for record in sample["rounds"]
+        if "metrics" in record
     ]
     if len(published_rows) != len(rows):
         raise ValueError("视觉指标表含有当前归档之外的记录，请重建指标表。")
@@ -139,25 +151,49 @@ def export(target):
             }
             active = {exp: samples for exp, samples in groups_with_media.items() if samples}
             if active:
-                semantic = {"layout": result["layout"], "groups": active}
                 for exp, samples in active.items():
                     for sample, trace in samples.items():
+                        records = data[exp][sample]["rounds"]
+                        if len(trace["x"]) != len(records):
+                            raise ValueError(f"{exp}/{sample} 的语义轨迹与图片归档轮次不一致")
                         trace["hovertext"] = [
-                            escape(record["description"][:72])
-                            for record in data[exp][sample]["rounds"]
+                            escape(record["description"][:72]) for record in records
                         ]
                 (target / "plotly.min.js").write_text(get_plotlyjs(), encoding="utf-8")
+                visible_traces = [
+                    trace for samples in active.values() for trace in samples.values()
+                ]
+                semantic = {
+                    "layout": result["layout"],
+                    "groups": active,
+                    "total": len(visible_traces),
+                    "complete": sum(len(trace["x"]) == 6 for trace in visible_traces),
+                }
     except (OSError, ValueError, TypeError, KeyError) as error:
         print(f"未导出语义轨迹。{error}")
         semantic = None
+    try:
+        video_vectors = read_video_vectors(outputs)
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        print(f"未导出视频向量指标。{error}")
+        video_vectors = {}
+    if semantic:
+        shutil.copyfile(outputs / "tables/vector_metrics.csv", target / "vector_metrics.csv")
+    if video_vectors:
+        shutil.copyfile(
+            outputs / "tables/video_vector_metrics.csv", target / "video_vector_metrics.csv"
+        )
     page_data = {
         "labels": {exp: IMAGE_LABELS[exp] for exp in groups},
         "notes": notes,
-        "static_samples": sum(len(data[exp]) for exp in groups),
+        "static_samples": sum(
+            not sample.get("note") for exp in groups for sample in data[exp].values()
+        ),
         "rows": len(rows),
         "pairs": len(common),
         "paired_figure": paired_figure.is_file(),
         "semantic": semantic,
+        "video_vectors": video_vectors,
     }
     for theme, name in (
         ("gallery", "A_白色画廊.html"),

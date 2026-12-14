@@ -11,7 +11,7 @@
 | 组 4 `exp4_video` | 4 | 0–3 | 16 |
 | 合计 | 67 | | 394 |
 
-组 2 的 `chart_04` 只完成第 0、1 轮。批处理与展示页标出缺少的第 2–5 轮，其他三组的同名样本继续分析。四组第 5 轮对照使用共同的 15 张原始图片，按编号和 SHA-256 核对。
+组 2 的 `chart_04` 只完成第 0、1 轮。图文和语义页展示已有两轮，并标出缺少的第 2–5 轮。像素级批处理继续使用完整传递链。四组第 5 轮对照使用共同的 15 张原始图片，按编号和 SHA-256 核对。
 
 数据来自交大云盘「CS0502大作业」的 `runs/`。组 3A、3B 分别解包 `exp3a_vlm_terra/exp3a_vlm_terra_16.zip` 和 `exp3b_t2i_flux/exp3b_t2i_flux_16.zip`，组 4 使用 `exp4_video.zip`。每组保留 `experiment_config.json`，组 4 同时保留 `input_protocol.json`。
 
@@ -35,7 +35,7 @@ uv run --locked --group vision pytest -q --basetemp tmp/role4-pytest
 uv run --locked --group vision streamlit run src/app/dashboard.py --server.address 127.0.0.1 --server.headless true --browser.gatherUsageStats false
 ```
 
-打开 <http://127.0.0.1:8501>。语义页从角色 3 的 `outputs/tables/vector_metrics.csv` 和 `outputs/figures/umap_trajectories_plotly.json` 读取 40 条轨迹。组 1 有 16 条，另外三组各 8 条。缺少任一文件时，图文演变、视觉指标、动作视频和课堂竞猜仍可使用。
+打开 <http://127.0.0.1:8501>。语义页从角色 3 的 `outputs/tables/vector_metrics.csv`（380 行）和 `outputs/figures/umap_trajectories_plotly.json` 读取 64 条轨迹。缺少任一文件时，图文演变、视觉指标、动作视频和课堂竞猜仍可使用。`outputs/tables/video_vector_metrics.csv` 提供 16 行视频相似度与相邻抽样帧一致度。
 
 ## 交接路径
 
@@ -43,4 +43,4 @@ uv run --locked --group vision streamlit run src/app/dashboard.py --server.addre
 - 指标总表为 `outputs/tables/vision_metrics.csv`。四组共同样本汇总为 `outputs/tables/role4_paired_summary.csv`。
 - 热力图、双色轮廓、色带和光流分别在 `outputs/vision/ssim_heatmap/`、`edge_overlay/`、`palette_strip/`、`video_flow/`。
 - PPT 配图和演示路线见 [P11–P12 交接](role4_p11_p12_handoff.md)。GitHub 同步代码、文档和指标总表，实验媒体及批量产出从小组交大云盘 `outputs/` 获取。
-- 云盘先解压 `角色4_面板与视觉分析_20261214.zip` 和 `角色4_SSIM热力图全量_20261214.zip`，再解压 `角色4_语义页与离线入口更新_20261214.zip` 到同一仓库根目录，以更新版的 `开始审阅.html` 和 `plotly.min.js` 为准。
+- 云盘先解压 `角色4_面板与视觉分析_20261214.zip` 和 `角色4_SSIM热力图全量_20261214.zip`，再解压 `角色4_离线展览_64条轨迹_20261214.zip` 到同一仓库根目录。打开 `outputs/role4_exhibition/开始审阅.html`。

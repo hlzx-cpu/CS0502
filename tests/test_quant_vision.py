@@ -232,6 +232,41 @@ def test_semantic_requires_both_files_and_matches_rounds(tmp_path):
         read_semantic_data(tmp_path)
 
 
+def test_short_chart_semantics_preserves_complete_trajectories(tmp_path):
+    table = tmp_path / "tables/vector_metrics.csv"
+    chart = tmp_path / "figures/umap_trajectories_plotly.json"
+    table.parent.mkdir()
+    chart.parent.mkdir()
+    identities = (("exp1_baseline", "chart_04", 6), ("exp2_short_prompt", "chart_04", 2))
+    traces = [
+        {
+            "meta": {"exp_id": exp, "sample_id": sample},
+            "x": list(range(count)),
+            "y": [0] * count,
+            "customdata": [[i, 1] for i in range(count)],
+        }
+        for exp, sample, count in identities
+    ]
+    table.write_text(
+        "exp_id,sample_id,round,umap_x,umap_y,clip_sim_to_r0\n"
+        + "".join(
+            f"{exp},{sample},{i},{i},0,1\n"
+            for exp, sample, count in identities
+            for i in range(count)
+        ),
+        encoding="utf-8",
+    )
+    chart.write_text(json.dumps({"data": traces, "layout": {}}), encoding="utf-8")
+    semantic = read_semantic_data(tmp_path)
+    assert (semantic["total"], semantic["complete"]) == (2, 1)
+    assert semantic["groups"]["exp2_short_prompt"]["chart_04"]["text"] == ["0", "1"]
+    assert len(semantic["groups"]["exp1_baseline"]["chart_04"]["x"]) == 6
+    traces[1]["meta"]["exp_id"] = "exp3a_vlm_terra"
+    chart.write_text(json.dumps({"data": traces, "layout": {}}), encoding="utf-8")
+    with pytest.raises(ValueError, match="轮次数不符合归档"):
+        read_semantic_data(tmp_path)
+
+
 def make_movie(path, moving=True):
     path.parent.mkdir(parents=True, exist_ok=True)
     writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 12, (96, 64))
