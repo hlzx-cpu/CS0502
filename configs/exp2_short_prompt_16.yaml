@@ -1,0 +1,24 @@
+exp_id: "exp2_short_prompt"
+rounds: 5
+describer: "claude-sonnet-5-5"
+generator: "gpt-image-2.6-sunburst"
+prompt_mode: "short"
+system_prompt: "你是一名极简视觉摘要记录员。请用简短客观的一句话概括输入图片最核心的画面内容，严禁超过字数上限。"
+user_prompt: "请用一句不超过 30 个汉字的中文描述这张图片最核心的主体、特征与场景，直接输出描述句子本身，不要附加字数说明。"
+samples:
+  - assets/images/photo/photo_01.png
+  - assets/images/photo/photo_02.png
+  - assets/images/comic/comic_01.png
+  - assets/images/comic/comic_02.png
+  - assets/images/poster/poster_01.png
+  - assets/images/poster/poster_02.png
+  - assets/images/chart/chart_01.png
+  - assets/images/chart/chart_02.png
+  - assets/images/photo/photo_03.png
+  - assets/images/photo/photo_04.png
+  - assets/images/comic/comic_03.png
+  - assets/images/comic/comic_04.png
+  - assets/images/poster/poster_03.png
+  - assets/images/poster/poster_04.png
+  - assets/images/chart/chart_03.png
+  - assets/images/chart/chart_04.png

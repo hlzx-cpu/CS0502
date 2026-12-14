@@ -173,7 +173,7 @@ def test_current_config_matrix_and_pairing():
         contrast = load_config(CONFIGS / filename)
         assert baseline.system_prompt == contrast.system_prompt
         assert baseline.user_prompt == contrast.user_prompt
-        assert short.samples == contrast.samples
+        assert baseline.samples == contrast.samples
 
 
 def test_openrouter_flux_pilot(contrast_case):

@@ -118,7 +118,7 @@ def load_experiment(path: Path, modality: str) -> Experiment:
             valid = (
                 category in CATEGORIES
                 and asset.parent == Path("assets/images") / category
-                and re.fullmatch(rf"{category}_0[12]\.png", asset.name) is not None
+                and re.fullmatch(rf"{category}_0[1-4]\.png", asset.name) is not None
             )
             relative = Path(category) / asset.name
         if not valid or asset.stem in ids:

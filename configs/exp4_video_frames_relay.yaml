@@ -1,0 +1,39 @@
+describe:
+  path: /v1/chat/completions
+  method: POST
+  body:
+    model: "{{model}}"
+    messages:
+      - role: system
+        content: "{{system_prompt}}"
+      - role: user
+        content:
+          - type: image_url
+            image_url:
+              url: "{{frame_image_url}}"
+          - type: text
+            text: "{{user_prompt}}"
+    reasoning_effort: "{{thinking_level}}"
+  description_field: choices.0.message.content
+submit:
+  method: POST
+  path: /services/aigc/video-generation/video-synthesis
+  dashscope_async: true
+  body:
+    model: wan3.0-video
+    input:
+      prompt: "{{description}}"
+    parameters:
+      duration: 4
+      resolution: 720P
+      ratio: "16:9"
+      prompt_extend: false
+  task_id_field: output.task_id
+poll:
+  method: GET
+  path: /tasks/{{task_id}}
+  status_field: output.task_status
+  download_url_field: output.video_url
+  pending: [PENDING, RUNNING]
+  success: [SUCCEEDED]
+  failure: [FAILED, CANCELED]
