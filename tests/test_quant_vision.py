@@ -13,6 +13,7 @@ import cv2  # noqa: E402
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 from src.app import export_exhibition  # noqa: E402
+from src.app.semantic import read_semantic_data  # noqa: E402
 from src.quant_vision.archive import read_sample  # noqa: E402
 from src.quant_vision.cli import FIELDS, run_analysis  # noqa: E402
 from src.quant_vision.color_palette import color_metrics, hsv_histogram  # noqa: E402
@@ -149,6 +150,26 @@ def test_missing_and_mismatched_data_fail(tmp_path):
         read_sample(runs, "exp1_baseline", "poster_01")
 
 
+def test_batch_skips_only_group2_incomplete_chart(tmp_path, capsys):
+    runs, outputs = tmp_path / "runs", tmp_path / "outputs"
+    short, terra = "exp2_short_prompt", "exp3a_vlm_terra"
+    for exp in (short, terra):
+        create_sample(runs, exp, "chart_04")
+    create_sample(runs, short)
+    for number in range(2, 6):
+        shutil.rmtree(runs / short / "chart_04" / f"round_{number:02d}")
+    rows = run_analysis(runs, outputs, (short, terra))
+    assert len(rows) == 12
+    assert {(row["exp_id"], row["sample_id"]) for row in rows} == {
+        (short, "poster_01"),
+        (terra, "chart_04"),
+    }
+    assert "chart_04 缺少第 2、3、4、5 轮" in capsys.readouterr().out
+    shutil.rmtree(runs / terra / "chart_04/round_05")
+    with pytest.raises(ValueError, match="需要完整的 round_00 至 round_05"):
+        run_analysis(runs, outputs, (terra,))
+
+
 def test_dashboard_switches_archive_and_round(analyzed, monkeypatch, tmp_path):
     source_runs, outputs, _ = analyzed
     runs = tmp_path / "runs"
@@ -173,6 +194,9 @@ def test_dashboard_switches_archive_and_round(analyzed, monkeypatch, tmp_path):
     assert any("exp2_short_prompt 第 1 轮测试描述" in e.value for e in app.markdown)
     assert any("exp2_short_prompt/poster_01/round_01/image.png" in e.value for e in app.caption)
     assert any(e.value == "候选样本编号：poster_01" for e in app.caption)
+    assert any("语义轨迹等待角色 3" in e.value for e in app.info)
+    app.toggle(key="quiz_revealed_exp2_short_prompt_poster_01").set_value(True).run(timeout=40)
+    assert any(e.value == "exp2_short_prompt 第 5 轮测试描述" for e in app.markdown)
     # 修改分析源文件后，面板必须提示重新导出，避免展示过期图表。
     target = runs / "exp2_short_prompt/poster_01/round_01/image.png"
     with Image.open(target) as image:
@@ -181,6 +205,31 @@ def test_dashboard_switches_archive_and_round(analyzed, monkeypatch, tmp_path):
     altered.save(target)
     app.run(timeout=40)
     assert any("图片已变化" in e.value for e in app.info)
+
+
+def test_semantic_requires_both_files_and_matches_rounds(tmp_path):
+    table = tmp_path / "tables/vector_metrics.csv"
+    chart = tmp_path / "figures/umap_trajectories_plotly.json"
+    table.parent.mkdir()
+    chart.parent.mkdir()
+    table.write_text(
+        "exp_id,sample_id,round,umap_x,umap_y,clip_sim_to_r0\n"
+        + "".join(f"exp1_baseline,poster_01,{i},{i},0,1\n" for i in range(6)),
+        encoding="utf-8",
+    )
+    assert read_semantic_data(tmp_path) is None
+    trace = {
+        "meta": {"exp_id": "exp1_baseline", "sample_id": "poster_01"},
+        "x": list(range(6)),
+        "y": [0] * 6,
+        "customdata": [[i, 1] for i in range(6)],
+    }
+    chart.write_text(json.dumps({"data": [trace], "layout": {}}), encoding="utf-8")
+    assert read_semantic_data(tmp_path)["groups"]["exp1_baseline"]["poster_01"]["visible"]
+    trace["customdata"][3][1] = 0.8
+    chart.write_text(json.dumps({"data": [trace], "layout": {}}), encoding="utf-8")
+    with pytest.raises(ValueError, match="第 3 轮的轨迹与向量表不一致"):
+        read_semantic_data(tmp_path)
 
 
 def make_movie(path, moving=True):
@@ -294,6 +343,8 @@ def test_exhibition_checks_sources_before_writing(analyzed, video_analysis, monk
         shutil.copyfile(
             image_runs / exp / "experiment_config.json", runs / exp / "experiment_config.json"
         )
+    create_sample(runs, "exp2_short_prompt", "chart_04")
+    shutil.rmtree(runs / "exp2_short_prompt/chart_04/round_05")
     shutil.copytree(video_runs / "exp4_video", runs / "exp4_video")
     shutil.copytree(image_outputs / "vision", outputs / "vision")
     shutil.copytree(video_outputs / "vision", outputs / "vision", dirs_exist_ok=True)
@@ -335,4 +386,6 @@ def test_exhibition_checks_sources_before_writing(analyzed, video_analysis, monk
     assert export_exhibition.export(target) == target
     page = (target / "开始审阅.html").read_text(encoding="utf-8")
     assert "../../runs/exp4_video/action_01_wave/round_03/video.mp4" in page
+    assert "chart_04 缺少第 5 轮" in page
+    assert 'id="quizReveal"' in page
     assert (target / "role4_paired_summary.csv").is_file()

@@ -24,6 +24,21 @@ def file_hash(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def paired_image_samples(runs, rows, experiments):
+    sample_sets = [
+        {row["sample_id"] for row in rows if row["exp_id"] == exp and int(row["round"]) == 5}
+        for exp in experiments
+    ]
+    samples = sorted(set.intersection(*sample_sets)) if sample_sets else []
+    if not samples:
+        raise ValueError("没有可用于对照的共同样本")
+    for sample in samples:
+        hashes = {file_hash(runs / exp / sample / "round_00/image.png") for exp in experiments}
+        if len(hashes) != 1:
+            raise ValueError(f"{sample}: 各组原始图片不一致，无法配对")
+    return samples
+
+
 def read_analysis_manifest(runs, outputs, exp_id, sample_id):
     root = runs / exp_id
     path = outputs / "vision/analysis_manifest" / exp_id / f"{sample_id}.json"

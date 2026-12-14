@@ -3,10 +3,20 @@ import csv
 import json
 import os
 import shutil
+from html import escape
 from pathlib import Path
 from urllib.parse import quote
 
-from src.quant_vision.metrics import file_hash, read_analysis_manifest
+from plotly.offline import get_plotlyjs
+
+from src.app.semantic import read_semantic_data
+from src.quant_vision.archive import (
+    IMAGE_EXPERIMENTS,
+    IMAGE_LABELS,
+    available_samples,
+    incomplete_sample_note,
+)
+from src.quant_vision.metrics import paired_image_samples, read_analysis_manifest
 
 PROJECT = Path(__file__).resolve().parents[2]
 
@@ -24,37 +34,20 @@ def export(target):
     with (PROJECT / "outputs/tables/vision_metrics.csv").open(encoding="utf-8") as stream:
         rows = list(csv.DictReader(stream))
     metrics = {(r["exp_id"], r["sample_id"], int(r["round"])): r for r in rows}
-    common = sorted(
-        {r["sample_id"] for r in rows if r["exp_id"] == "exp1_baseline"}
-        & {r["sample_id"] for r in rows if r["exp_id"] == "exp2_short_prompt"}
-    )
-    paired = []
-    for sample in common:
-        groups = ("exp1_baseline", "exp2_short_prompt")
-        hashes = [file_hash(runs / exp / sample / "round_00/image.png") for exp in groups]
-        if hashes[0] != hashes[1]:
-            raise ValueError(f"{sample}: 两组原始图片不一致，无法配对")
-        a, b = [metrics[exp, sample, 5] for exp in groups]
-        paired.append(
-            {
-                "sample_id": sample,
-                "category": a["category"],
-                "baseline_ssim_r5": a["ssim_to_r0"],
-                "short_ssim_r5": b["ssim_to_r0"],
-                "baseline_saturation_r5": a["mean_saturation"],
-                "short_saturation_r5": b["mean_saturation"],
-            }
-        )
-    if not paired:
-        raise ValueError("没有可用于展示的两组共同样本")
+    if len(metrics) != len(rows):
+        raise ValueError("视觉指标表包含重复索引")
+    groups = [exp for exp in IMAGE_EXPERIMENTS if (runs / exp).is_dir()]
     data = {}
-    for exp in ("exp1_baseline", "exp2_short_prompt", "exp4_video"):
+    notes = {}
+    for exp in (*groups, "exp4_video"):
         data[exp] = {}
         is_video = exp == "exp4_video"
-        for folder in sorted((runs / exp).iterdir()):
-            if not folder.is_dir() or folder.name.startswith("."):
+        for sample in available_samples(runs, exp):
+            note = incomplete_sample_note(runs, exp, sample)
+            if note:
+                notes[exp] = note
                 continue
-            sample = folder.name
+            folder = runs / exp / sample
             audit = read_analysis_manifest(runs, outputs, exp, sample)
             records = []
             for number in range(4 if is_video else 6):
@@ -82,6 +75,27 @@ def export(target):
                     outputs / "vision/palette_strip" / exp / f"{sample}_palette_barcode.png"
                 )
             data[exp][sample] = sample_data
+        if not data[exp]:
+            raise ValueError(f"{exp}: 没有可展示的完整传递链")
+
+    published_rows = [
+        record["metrics"]
+        for samples in data.values()
+        for sample in samples.values()
+        for record in sample["rounds"]
+    ]
+    if len(published_rows) != len(rows):
+        raise ValueError("视觉指标表含有当前归档之外的记录，请重建指标表。")
+    common = paired_image_samples(runs, published_rows, groups)
+    prefixes = dict(zip(IMAGE_EXPERIMENTS, ("baseline", "short", "terra", "flux")))
+    paired = []
+    for sample in common:
+        row = {"sample_id": sample, "category": metrics[groups[0], sample, 5]["category"]}
+        for exp in groups:
+            metric = metrics[exp, sample, 5]
+            row[f"{prefixes[exp]}_ssim_r5"] = metric["ssim_to_r0"]
+            row[f"{prefixes[exp]}_saturation_r5"] = metric["mean_saturation"]
+        paired.append(row)
 
     poster = data["exp1_baseline"]["poster_01"]["rounds"]
     background = Path(__file__).with_name("backgrounds") / "tie-dye.png"
@@ -95,7 +109,11 @@ def export(target):
         (PROJECT / "docs/role4_release.md", "role4_release.md"),
         (PROJECT / "docs/role4_p11_p12_handoff.md", "role4_p11_p12_handoff.md"),
         (PROJECT / "docs/role4_design_review.md", "role4_design_review.md"),
+        (PROJECT / "docs/report_sec3_3.md", "report_sec3_3.md"),
     ]
+    paired_figure = outputs / "figures/role4_ppt/static_paired_ssim.png"
+    if paired_figure.is_file():
+        copies.append((paired_figure, "PPT配图/static_paired_ssim.png"))
     for source, _ in copies:
         if not source.is_file():
             raise FileNotFoundError(source)
@@ -110,15 +128,51 @@ def export(target):
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, destination)
     template = Path(__file__).with_name("exhibition.html").read_text(encoding="utf-8")
+    semantic = None
+    try:
+        result = read_semantic_data(outputs)
+        if result:
+            groups_with_media = {
+                exp: {sample: trace for sample, trace in samples.items() if sample in data[exp]}
+                for exp, samples in result["groups"].items()
+                if exp in groups
+            }
+            active = {exp: samples for exp, samples in groups_with_media.items() if samples}
+            if active:
+                semantic = {"layout": result["layout"], "groups": active}
+                for exp, samples in active.items():
+                    for sample, trace in samples.items():
+                        trace["hovertext"] = [
+                            escape(record["description"][:72])
+                            for record in data[exp][sample]["rounds"]
+                        ]
+                (target / "plotly.min.js").write_text(get_plotlyjs(), encoding="utf-8")
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        print(f"未导出语义轨迹。{error}")
+        semantic = None
+    page_data = {
+        "labels": {exp: IMAGE_LABELS[exp] for exp in groups},
+        "notes": notes,
+        "static_samples": sum(len(data[exp]) for exp in groups),
+        "rows": len(rows),
+        "pairs": len(common),
+        "paired_figure": paired_figure.is_file(),
+        "semantic": semantic,
+    }
     for theme, name in (
         ("gallery", "A_白色画廊.html"),
         ("cinema", "B_深色放映室.html"),
         ("archive", "C_图像档案.html"),
     ):
         (target / name).write_text(
-            template.replace("__THEME__", theme).replace(
-                "__DATA__", json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
-            ),
+            template.replace("__THEME__", theme)
+            .replace(
+                "__PLOTLY_SCRIPT__", '<script src="plotly.min.js"></script>' if semantic else ""
+            )
+            .replace(
+                "__PAGE_DATA__", json.dumps(page_data, ensure_ascii=False).replace("<", "\\u003c")
+            )
+            .replace("__DATA__", json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")),
             encoding="utf-8",
         )
     hub = """<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>展示页设计方案</title><style>
