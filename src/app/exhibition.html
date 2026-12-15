@@ -38,23 +38,259 @@ body.archive{--paper:#faf6ed;--wash:#f0e9dc;--line:#dfd4c2;--ink:#302a22;--muted
 .archive .download:hover{background:rgba(255,253,248,.7);}
 @media(max-width:900px){.archive header{height:auto;min-height:90px;padding-top:18px;padding-bottom:18px;}.archive header nav{gap:10px;}.archive header nav button{margin:0;padding:9px 15px;}}
 @media(max-width:560px){.archive header nav{gap:8px;}.archive header nav button{font-size:14px;padding:8px 13px;}.archive .analysis nav{gap:8px;}.archive .analysis nav button{font-size:14px;padding:8px 12px;}.archive .intro p,.archive .summary p,.archive .description,.archive .note{font-size:14px;}.archive select{font-size:14px;padding-left:10px;}.archive .steps{gap:5px;}.archive .steps span{margin-right:4px;}}
-</style></head>
-<body class="__THEME__"><a href="#main" style="position:absolute;left:-10000px" onfocus="this.style.left='10px'" onblur="this.style.left='-10000px'">跳至内容</a><header><a class="brand" href="#">AI 版传话游戏</a><nav aria-label="主导航"><button data-page="images" aria-pressed="true">图像实验</button><button data-page="videos" aria-pressed="false">动作视频</button><button data-page="files" aria-pressed="false">实验资料</button></nav></header>
-<main id="main"><section id="images"><div class="intro"><h1>一张图像的五轮传递</h1><p>先让 AI 描述图片，再照着描述画一张，连续传递五轮。</p></div><div class="controls"><div class="filters"><select id="exp" aria-label="实验组"><option value="exp1_baseline">组 1　详细描述</option><option value="exp2_short_prompt">组 2　简短描述</option></select><select id="sample" aria-label="图片样本"></select></div><div class="steps" id="rounds" aria-label="图像轮次"><span>传递轮次</span></div></div><div class="stage"><figure class="work"><figcaption>原始图片<span>第 0 轮</span></figcaption><div class="canvas"><img id="original" alt="第0轮原始图片"></div></figure><figure class="work"><figcaption>传递后的图片<span id="currentRound">第 5 轮</span></figcaption><div class="canvas"><img id="current" alt="选中轮次的图片"></div></figure></div><div class="summary"><p id="imageInfo"></p><div id="metrics" class="measure"></div></div><details class="description"><summary>阅读本轮模型描述</summary><p id="description"></p><p id="imageSource"></p></details><div class="analysis"><nav aria-label="图像分析"><button data-view="heat" aria-pressed="true">结构差异</button><button data-view="edge" aria-pressed="false">轮廓叠合</button><button data-view="palette" aria-pressed="false">逐轮色彩</button><button data-view="sequence" aria-pressed="false">完整序列</button></nav><figure class="analysisfigure"><img id="analysisImage" alt="当前选择的视觉分析图" loading="lazy"><div id="sequence" class="sequence" hidden></div><figcaption class="note" id="analysisNote"></figcaption></figure></div></section>
+
+.quiz-layout{max-width:900px;margin:0 auto 48px}.quiz-layout .canvas{height:clamp(260px,43vh,440px);margin-bottom:20px}.quiz-layout .video-tools{justify-content:flex-start;flex-wrap:wrap}.quiz-layout details summary{margin-bottom:18px}.quiz-layout .sequence p{font-size:13px;line-height:1.6;color:var(--muted)}.group-note{margin:-6px 0 16px;text-align:left}.archive header nav{flex-wrap:wrap;justify-content:center}
+.semantic-panel{max-width:1120px;margin:0 auto 54px;--chart-ink:#244f43;--chart-line:#d6dbcb;--chart-paper:#fffcf4}
+.semantic-panel .filters{padding:16px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.semantic-panel .filters label{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--muted)}
+.semantic-panel .filters select{width:auto;max-width:none}
+.semantic-note{margin:0 0 16px;padding:9px 13px;border-left:3px solid #9a6939;background:#f9eedc;color:#684623;font-size:14px;line-height:1.6}
+.semantic-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(225px,1fr);gap:18px}
+.semantic-chart,.semantic-detail{min-width:0;border:1px solid var(--chart-line);border-radius:12px;background:var(--chart-paper);color:var(--chart-ink);overflow:hidden}
+.semantic-chart h2,.semantic-detail h2{margin:13px 16px 0;font-size:17px;letter-spacing:.03em}
+.semantic-chart .note{padding:0 12px;margin:5px auto 14px;color:#596860}
+.semantic-detail{display:flex;flex-direction:column;min-height:0;padding:0 16px 12px}
+.semantic-detail h2{margin:13px 0 3px}
+.semantic-detail .measure{margin:0 0 8px;color:#52665d}
+.semantic-detail .measure b{color:var(--chart-ink);font-size:26px;font-weight:600}
+.semantic-detail img{display:block;width:100%;height:207px;object-fit:contain;border:1px solid #d7dacd;border-radius:5px;background:#faf8ee}
+.semantic-detail details{margin-top:8px;font-size:13px}
+.semantic-detail details summary{cursor:pointer;color:#426354}
+.semantic-detail details p{margin:8px 0 0;line-height:1.65;max-height:7rem;overflow:auto}
+.semantic-rounds{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;margin-top:12px}
+.semantic-rounds button{display:grid;gap:5px;text-align:center;min-width:0;padding:7px;border:1px solid var(--chart-line);border-radius:8px;background:#fffcf3;color:#39554a;font-size:13px}
+.semantic-rounds button[aria-pressed=true]{border-color:#487867;box-shadow:inset 0 0 0 1px #487867;background:#e9efe2;font-weight:bold}
+.semantic-rounds img{width:100%;height:78px;object-fit:contain}
+#videoMetrics{flex-wrap:wrap;row-gap:12px;flex-shrink:1}
+.steps button:disabled{opacity:.34;cursor:default;box-shadow:none}
+@media(max-width:760px){.semantic-grid{grid-template-columns:minmax(0,1fr)}.semantic-rounds{grid-template-columns:repeat(3,minmax(0,1fr))}.semantic-detail img{height:240px}}
+@media(max-width:460px){.semantic-panel .filters label{flex:1 1 100%;justify-content:space-between}.semantic-panel .filters select{width:70%}}
+</style>__PLOTLY_SCRIPT__</head>
+<body class="__THEME__"><a href="#main" style="position:absolute;left:-10000px" onfocus="this.style.left='10px'" onblur="this.style.left='-10000px'">跳至内容</a><header><a class="brand" href="#">AI 版传话游戏</a><nav aria-label="主导航"><button data-page="images" aria-pressed="true">图像实验</button><button data-page="videos" aria-pressed="false">动作视频</button><button data-page="semantic" aria-pressed="false">语义轨迹</button><button data-page="quiz" aria-pressed="false">课堂竞猜</button><button data-page="files" aria-pressed="false">实验资料</button></nav></header>
+<main id="main"><section id="images"><div class="intro"><h1>一张图像的五轮传递</h1><p>先让 AI 描述图片，再照着描述画一张，连续传递五轮。</p></div><div class="controls"><div class="filters"><select id="exp" aria-label="实验组"></select><select id="sample" aria-label="图片样本"></select></div><div class="steps" id="rounds" aria-label="图像轮次"><span>传递轮次</span></div></div><p id="groupNote" class="note group-note" role="status" hidden></p><div class="stage"><figure class="work"><figcaption>原始图片<span>第 0 轮</span></figcaption><div class="canvas"><img id="original" alt="第0轮原始图片"></div></figure><figure class="work"><figcaption>传递后的图片<span id="currentRound">第 5 轮</span></figcaption><div class="canvas"><img id="current" alt="选中轮次的图片"></div></figure></div><div class="summary"><p id="imageInfo"></p><div id="metrics" class="measure"></div></div><details class="description"><summary>阅读本轮模型描述</summary><p id="description"></p><p id="imageSource"></p></details><div id="imageAnalysis" class="analysis"><nav aria-label="图像分析"><button data-view="heat" aria-pressed="true">结构差异</button><button data-view="edge" aria-pressed="false">轮廓叠合</button><button data-view="palette" aria-pressed="false">逐轮色彩</button><button data-view="sequence" aria-pressed="false">完整序列</button></nav><figure class="analysisfigure"><img id="analysisImage" alt="当前选择的视觉分析图" loading="lazy"><div id="sequence" class="sequence" hidden></div><figcaption class="note" id="analysisNote"></figcaption></figure></div></section>
 <section id="videos" hidden><div class="intro"><h1>动作的三轮演变</h1><p>从挥手、饮水、指物到比心，比较动作顺序与画面细节。</p></div><div class="controls"><div class="filters"><select id="action" aria-label="动作样本"><option value="action_01_wave">挥手</option><option value="action_02_drink">饮水</option><option value="action_03_point">指物</option><option value="action_04_heart">比心</option></select></div><div class="steps" id="videoRounds" aria-label="视频轮次"><span>传递轮次</span></div></div><div class="stage"><figure class="work"><figcaption>原始视频<span>第 0 轮</span></figcaption><div class="canvas"><video id="v0" controls muted playsinline preload="metadata"></video></div></figure><figure class="work"><figcaption>传递后的视频<span id="videoRoundLabel">第 3 轮</span></figcaption><div class="canvas"><video id="vt" controls muted playsinline preload="metadata"></video></div></figure></div><div class="video-tools"><button id="playBoth">同时从头播放</button><button id="pauseBoth">全部暂停</button><small id="playStatus" role="status"></small></div><div class="summary"><p>下图可以看到手臂等部位的运动位置。</p><div id="videoMetrics" class="measure"></div></div><details class="description"><summary>阅读本轮动作描述</summary><p id="videoDescription"></p><p id="videoSource"></p></details><div class="analysis"><figure class="analysisfigure"><img id="flow" alt="该动作四轮关键帧与光流图" loading="lazy"><figcaption class="note">每行是一轮，从左到右查看动作变化。</figcaption></figure></div></section>
-<section id="files" hidden><div class="intro"><h1>实验记录与展示材料</h1><p>组 1、2 共 144 行静态记录，组 4 共 16 行视频记录。共同样本为 8 个。</p></div><div class="resources"><h2>数据与说明</h2><a class="download" href="vision_metrics.csv" download>完整视觉指标表<span>CSV / 160 行</span></a><a class="download" href="role4_paired_summary.csv" download>共同样本的第 5 轮对照<span>CSV / 8 个样本</span></a><a class="download" href="本机审阅说明.md">分析方法与审阅说明<span>Markdown</span></a><h2>汇报材料</h2><a class="download" href="PPT配图/P11_static_overview.png">静态对照与色卡<span>P11 / PNG</span></a><a class="download" href="PPT配图/P12_video_overview.png">挥手关键帧与光流<span>P12 / PNG</span></a><a class="download" href="P11-P12讲稿和演示步骤.md">讲稿和演示路线<span>Markdown</span></a><h2>指标如何理解</h2><p>SSIM 反映固定位置的局部结构差异，画面移动和缩放也会影响得分。色卡反映颜色组成，光流反映像素运动。它们都需要结合原始画面与描述解释。</p><p>两组共同的 8 个样本中，详细描述组有 6 个样本的第 5 轮 SSIM 更高，2 个漫画样本相反。这是当前小样本的描述性观察。语义轨迹仍待角色 3 交接，真实面板备用录屏尚待补齐。</p></div></section></main>
+<section id="semantic" hidden>
+  <div class="intro"><h1>每一轮的语义位置</h1><p id="semanticCoverage"></p></div>
+  <div id="semanticPanel" class="semantic-panel">
+    <div class="filters">
+      <label>实验组 <select id="semanticExp" aria-label="语义实验组"></select></label>
+      <label>图片样本 <select id="semanticSample" aria-label="语义样本"></select></label>
+    </div>
+    <p id="semanticNote" class="semantic-note" role="status" hidden></p>
+    <div class="semantic-grid">
+      <div class="semantic-chart">
+        <h2>UMAP 语义轨迹</h2>
+        <div id="semanticChart" aria-label="UMAP 语义轨迹"></div>
+        <p class="note">数字标出传递轮次。悬停看描述，点选下方图片查看该轮。</p>
+      </div>
+      <section class="semantic-detail" aria-label="选中轮次详情">
+        <h2 id="semanticRoundTitle"></h2>
+        <div class="measure" id="semanticMeasure"></div>
+        <img id="semanticImage" alt="">
+        <details id="semanticDescription"><summary>本轮模型描述</summary><p></p></details>
+      </section>
+    </div>
+    <div id="semanticImages" class="semantic-rounds" aria-label="语义轨迹轮次"></div>
+  </div>
+</section>
+<section id="quiz" hidden>
+  <div class="intro"><h1>猜猜原始图片</h1><p>先看第五轮，再从候选编号里猜一张。</p></div>
+  <div class="quiz-layout">
+    <div class="video-tools">
+      <button id="nextQuestion" type="button">换一题</button>
+      <span id="questionNumber"></span>
+    </div>
+    <figure class="work"><div class="canvas"><img id="quizImage" alt="竞猜题的第 5 轮图片"></div></figure>
+    <p id="candidates"></p>
+    <details id="quizReveal" class="description">
+      <summary>揭晓答案和完整传递链</summary>
+      <p id="quizAnswer"></p>
+      <div id="quizSequence" class="sequence"></div>
+    </details>
+  </div>
+</section>
+<section id="files" hidden>
+  <div class="intro"><h1>实验记录与展示材料</h1><p id="coverage"></p></div>
+  <div class="resources">
+    <h2>数据与说明</h2>
+    <a class="download" href="vision_metrics.csv" download>完整视觉指标表<span id="tableCount">CSV</span></a>
+    <a class="download" href="role4_paired_summary.csv" download>共同样本的第 5 轮对照<span id="pairedCount">CSV</span></a>
+    <a class="download" id="vectorDownload" href="vector_metrics.csv" download hidden>图片向量指标<span>CSV</span></a>
+    <a class="download" id="videoVectorDownload" href="video_vector_metrics.csv" download hidden>视频向量指标<span>CSV</span></a>
+    <a class="download" href="report_sec3_3.md">报告第 3.3 节<span>Markdown</span></a>
+    <a class="download" href="本机审阅说明.md">分析方法与审阅说明<span>Markdown</span></a>
+    <h2>汇报材料</h2>
+    <a class="download" href="PPT配图/P11_static_overview.png">海报对照与色卡<span>P11 / PNG</span></a>
+    <a class="download" id="pairedFigure" href="PPT配图/static_paired_ssim.png" hidden>共同样本的结构相似度<span>PNG</span></a>
+    <a class="download" href="PPT配图/P12_video_overview.png">挥手关键帧与光流<span>P12 / PNG</span></a>
+    <a class="download" href="P11-P12讲稿和演示步骤.md">讲稿和演示路线<span>Markdown</span></a>
+    <h2>指标怎么看</h2>
+    <p>SSIM 看画面结构是否相似。色卡看颜色各占多少。光流看哪些位置动得多。</p>
+  </div>
+</section></main>
 <footer><span>上海交通大学　计算机科学导论课程项目</span></footer>
 <script>
-const DATA=__DATA__;const $=id=>document.getElementById(id);let number=5,videoNumber=3,view='heat';
+const DATA=__DATA__;const PAGE=__PAGE_DATA__;const $=id=>document.getElementById(id);let number=5,videoNumber=3,view='heat';
 const CATEGORIES={poster:'海报',photo:'照片',comic:'漫画',chart:'统计图'};
 function metric(label,value){let d=document.createElement('div');d.append(document.createTextNode(label));let b=document.createElement('b');b.textContent=value;d.append(b);return d;}
 function buttons(id,count,current,callback){for(let i=0;i<count;i++){let b=document.createElement('button');b.textContent=i;b.setAttribute('aria-label','第 '+i+' 轮');b.setAttribute('aria-pressed',i===current);b.onclick=()=>{callback(i);for(const e of $(id).querySelectorAll('button'))e.setAttribute('aria-pressed',e===b);};$(id).append(b);}}
-function sampleOptions(){let previous=$('sample').value;let samples=Object.keys(DATA[$('exp').value]);$('sample').replaceChildren(...samples.map(s=>new Option((CATEGORIES[s.split('_')[0]]||s)+' '+s.split('_')[1],s)));$('sample').value=samples.includes(previous)?previous:'poster_01';imageView();}
-function imageView(){let exp=$('exp').value,sample=$('sample').value,d=DATA[exp][sample],r=d.rounds[number];$('original').src=d.rounds[0].media;$('current').src=r.media;$('currentRound').textContent='第 '+number+' 轮';$('description').textContent=r.description;$('imageSource').textContent=exp+' / '+sample+' / round_'+String(number).padStart(2,'0');$('imageInfo').textContent=number===0?'这是原图。点选轮次，看看后面的变化。':(exp==='exp1_baseline'?'详细描述':'简短描述')+'组，第 '+number+' 轮。';let m=r.metrics;$('metrics').replaceChildren(metric('结构相似度',Number(m.ssim_to_r0).toFixed(3)),metric('轮廓重合率',Number(m.edge_iou_to_r0).toFixed(3)),metric('平均饱和度',Number(m.mean_saturation).toFixed(3)));analysisView();}
+function sampleOptions(){
+  const exp = $('exp').value;
+  const previous = $('sample').value;
+  const samples = Object.keys(DATA[exp]);
+  $('sample').replaceChildren(...samples.map(s => {
+    const [category, index] = s.split('_');
+    return new Option((CATEGORIES[category] || category) + ' ' + index, s);
+  }));
+  $('sample').value = samples.includes(previous) ? previous : (samples.includes('poster_01') ? 'poster_01' : samples[0]);
+  $('groupNote').textContent = PAGE.notes[exp] || '';
+  $('groupNote').hidden = !PAGE.notes[exp];
+  imageView();
+}
+function imageView(){
+  const exp = $('exp').value, sample = $('sample').value;
+  const data = DATA[exp][sample];
+  number = Math.min(number, data.rounds.length - 1);
+  const round = data.rounds[number];
+  $('rounds').querySelectorAll('button').forEach((button, i) => {
+    button.disabled = i >= data.rounds.length;
+    button.setAttribute('aria-pressed', i === number);
+  });
+  $('original').src = data.rounds[0].media;
+  $('current').src = round.media;
+  $('currentRound').textContent = '第 ' + number + ' 轮';
+  $('description').textContent = round.description;
+  $('imageSource').textContent = exp + ' / ' + sample + ' / round_' + String(number).padStart(2, '0');
+  $('imageInfo').textContent = PAGE.labels[exp] + '，第 ' + number + ' 轮。';
+  const m = round.metrics;
+  $('imageAnalysis').hidden = !m;
+  $('metrics').replaceChildren(...(m ? [
+    metric('结构相似度', Number(m.ssim_to_r0).toFixed(3)),
+    metric('轮廓重合率', Number(m.edge_iou_to_r0).toFixed(3)),
+    metric('平均饱和度', Number(m.mean_saturation).toFixed(3))
+  ] : []));
+  if (m) analysisView();
+}
 function analysisView(){let d=DATA[$('exp').value][$('sample').value],r=d.rounds[number];$('analysisImage').hidden=view==='sequence';$('sequence').hidden=view!=='sequence';if(view==='sequence'){$('sequence').replaceChildren(...d.rounds.map((r,i)=>{let f=document.createElement('figure'),im=document.createElement('img'),c=document.createElement('figcaption');im.src=r.media;im.alt='第 '+i+' 轮';c.textContent='第 '+i+' 轮';f.append(im,c);return f;}));}else{$('analysisImage').src=view==='palette'?d.palette:r[view];}$('analysisNote').textContent={heat:'颜色越亮，和原图的差别越大。',edge:'青色是原图，粉色是本轮，白色是重合的地方。',palette:'色块越宽，这种颜色在画面中越多。',sequence:'从左到右，看看图片是怎样一步步变化的。'}[view];}
 function stopVideos(){for(const id of ['v0','vt'])$(id).pause();}
-function videoView(){stopVideos();let sample=$('action').value,d=DATA.exp4_video[sample],r=d.rounds[videoNumber];if($('v0').getAttribute('src')!==d.rounds[0].media)$('v0').src=d.rounds[0].media;$('vt').src=r.media;$('videoRoundLabel').textContent='第 '+videoNumber+' 轮';$('videoDescription').textContent=r.description;$('videoSource').textContent='exp4_video / '+sample+' / round_'+String(videoNumber).padStart(2,'0');$('flow').src=d.flow;let a=d.audit.rounds[videoNumber];$('videoMetrics').replaceChildren(metric('累积光流均值',a.energy.toFixed(2)),metric('时长',a.duration_sec.toFixed(2)+' 秒'),metric('帧率',a.fps.toFixed(0)+' FPS'));$('playStatus').textContent='';}
-for(const b of document.querySelectorAll('[data-page]'))b.onclick=()=>{stopVideos();for(const s of ['images','videos','files'])$(s).hidden=s!==b.dataset.page;for(const x of document.querySelectorAll('[data-page]'))x.setAttribute('aria-pressed',x===b);window.scrollTo({top:0,behavior:'instant'});};
+function videoView(){stopVideos();let sample=$('action').value,d=DATA.exp4_video[sample],r=d.rounds[videoNumber];if($('v0').getAttribute('src')!==d.rounds[0].media)$('v0').src=d.rounds[0].media;$('vt').src=r.media;$('videoRoundLabel').textContent='第 '+videoNumber+' 轮';$('videoDescription').textContent=r.description;$('videoSource').textContent='exp4_video / '+sample+' / round_'+String(videoNumber).padStart(2,'0');$('flow').src=d.flow;let a=d.audit.rounds[videoNumber];$('videoMetrics').replaceChildren(metric('累积光流均值',a.energy.toFixed(2)),metric('时长',a.duration_sec.toFixed(2)+' 秒'),metric('帧率',a.fps.toFixed(0)+' FPS'));$('playStatus').textContent='';
+const vectors = PAGE.video_vectors[sample]?.[videoNumber];
+if (vectors) $('videoMetrics').append(
+  metric('与原始视频的 CLIP 相似度', vectors.similarity.toFixed(3)),
+  metric('相邻抽样帧一致度', vectors.consistency.toFixed(3))
+);
+}
+for(const b of document.querySelectorAll('[data-page]'))b.onclick=()=>{stopVideos();for(const s of ['images','videos','semantic','quiz','files'])$(s).hidden=s!==b.dataset.page;for(const x of document.querySelectorAll('[data-page]'))x.setAttribute('aria-pressed',x===b);if(b.dataset.page==='semantic' && PAGE.semantic) showSemantic();window.scrollTo({top:0,behavior:'instant'});};
 for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>{view=b.dataset.view;for(const x of document.querySelectorAll('[data-view]'))x.setAttribute('aria-pressed',x===b);analysisView();};
-$('exp').onchange=sampleOptions;$('sample').onchange=imageView;$('action').onchange=videoView;buttons('rounds',6,5,i=>{number=i;imageView();});buttons('videoRounds',4,3,i=>{videoNumber=i;videoView();});$('pauseBoth').onclick=stopVideos;$('playBoth').onclick=async()=>{try{for(const id of ['v0','vt'])$(id).currentTime=0;await Promise.all(['v0','vt'].map(id=>$(id).play()));$('playStatus').textContent='已从头播放';}catch(e){$('playStatus').textContent='请分别点击视频播放按钮';}};sampleOptions();videoView();
+function showSemantic(){
+  const exp = $('semanticExp').value, sample = $('semanticSample').value;
+  const trace = PAGE.semantic.groups[exp][sample];
+  const data = DATA[exp][sample];
+  const layout = {...PAGE.semantic.layout, autosize: true};
+  Plotly.react('semanticChart', [trace], layout, {responsive: true, displaylogo: false});
+  $('semanticNote').textContent = data.note || '';
+  $('semanticNote').hidden = !data.note;
+
+  function selectRound(number){
+    const round = data.rounds[number];
+    const title = number === 0 ? '第 0 轮 · 原始图片' : '第 ' + number + ' 轮';
+    $('semanticRoundTitle').textContent = title;
+    $('semanticImage').src = round.media;
+    $('semanticImage').alt = title;
+    $('semanticMeasure').replaceChildren(
+      metric('与原始图片的 CLIP 相似度', trace.customdata[number][1].toFixed(3))
+    );
+    $('semanticDescription').hidden = number === 0;
+    $('semanticDescription').querySelector('p').textContent = round.description;
+    $('semanticImages').querySelectorAll('button').forEach((button, index) => {
+      button.setAttribute('aria-pressed', index === number);
+    });
+  }
+
+  $('semanticImages').replaceChildren(...data.rounds.map((round, number) => {
+    const button = document.createElement('button');
+    const image = document.createElement('img');
+    image.src = round.media;
+    image.alt = '';
+    image.loading = 'lazy';
+    button.append(image, '第 ' + number + ' 轮');
+    button.onclick = () => selectRound(number);
+    return button;
+  }));
+  selectRound(data.rounds.length - 1);
+}
+function semanticSamples(){
+  const samples = Object.keys(PAGE.semantic.groups[$('semanticExp').value]).sort();
+  const previous = $('semanticSample').value;
+  $('semanticSample').replaceChildren(...samples.map(sample => new Option(sample, sample)));
+  if (samples.includes(previous)) $('semanticSample').value = previous;
+  else if (samples.includes('poster_01')) $('semanticSample').value = 'poster_01';
+}
+$('videoVectorDownload').hidden = !Object.keys(PAGE.video_vectors).length;
+$('vectorDownload').hidden = !PAGE.semantic;
+if (PAGE.semantic) {
+  const groups = Object.keys(PAGE.semantic.groups);
+  $('semanticCoverage').textContent = PAGE.semantic.total + ' 条轨迹，含 ' + PAGE.semantic.complete + ' 条完整传递链。每个点对应一轮。';
+  $('semanticExp').replaceChildren(...groups.map(exp => new Option(PAGE.labels[exp], exp)));
+  semanticSamples();
+  $('semanticExp').onchange = () => { semanticSamples(); showSemantic(); };
+  $('semanticSample').onchange = showSemantic;
+} else {
+  $('semanticCoverage').textContent = '请同步向量指标表和 UMAP 轨迹文件，再重新导出。';
+  $('semanticPanel').hidden = true;
+}
+
+const quizGroups = Object.keys(PAGE.labels);
+const questions = quizGroups.flatMap(exp => {
+  const samples = Object.keys(DATA[exp]).filter(sample => !DATA[exp][sample].note);
+  return ['poster_01', ...samples.filter(s => s !== 'poster_01')]
+    .filter(sample => samples.includes(sample))
+    .map(sample => ({exp, sample, samples}));
+});
+let question = 0;
+function showQuestion(){
+  const {exp, sample, samples} = questions[question];
+  const {rounds} = DATA[exp][sample];
+  const category = sample.split('_')[0];
+  const alternatives = samples.filter(s => s !== sample);
+  const sameCategory = alternatives.filter(s => s.startsWith(category + '_'));
+  const otherCategories = alternatives.filter(s => !s.startsWith(category + '_'));
+  const candidates = [sample, ...sameCategory, ...otherCategories].slice(0, 4).sort();
+  $('quizReveal').open = false;
+  $('quizSequence').replaceChildren();
+  $('quizImage').src = rounds[5].media;
+  $('questionNumber').textContent = '第 ' + (question + 1) + ' 题';
+  $('candidates').textContent = '候选编号　' + candidates.join('、');
+  $('quizAnswer').textContent = '答案是 ' + sample + '（' + PAGE.labels[exp] + '）';
+}
+$('quizReveal').ontoggle = () => {
+  if (!$('quizReveal').open || $('quizSequence').childElementCount) return;
+  const {exp, sample} = questions[question];
+  $('quizSequence').replaceChildren(...DATA[exp][sample].rounds.map((round, number) => {
+    const figure = document.createElement('figure');
+    const image = document.createElement('img');
+    const caption = document.createElement('figcaption');
+    const description = document.createElement('p');
+    image.src = round.media;
+    image.alt = caption.textContent = '第 ' + number + ' 轮';
+    description.textContent = round.description;
+    figure.append(image, caption, description);
+    return figure;
+  }));
+};
+$('nextQuestion').onclick = () => {
+  question = (question + 1) % questions.length;
+  showQuestion();
+};
+$('exp').replaceChildren(...Object.entries(PAGE.labels).map(([exp, label]) => new Option(label, exp)));
+for (const option of [...$('action').options]) {
+  if (!(option.value in DATA.exp4_video)) option.remove();
+}
+$('tableCount').textContent = 'CSV / ' + PAGE.rows + ' 行';
+$('pairedCount').textContent = 'CSV / ' + PAGE.pairs + ' 个样本';
+$('coverage').textContent = quizGroups.length + ' 组静态实验共 ' + PAGE.static_samples + ' 条完整传递链，动作视频共 ' + Object.keys(DATA.exp4_video).length + ' 条。';
+$('pairedFigure').hidden = !PAGE.paired_figure;
+
+$('exp').onchange=sampleOptions;$('sample').onchange=imageView;$('action').onchange=videoView;buttons('rounds',6,5,i=>{number=i;imageView();});buttons('videoRounds',4,3,i=>{videoNumber=i;videoView();});$('pauseBoth').onclick=stopVideos;$('playBoth').onclick=async()=>{try{for(const id of ['v0','vt'])$(id).currentTime=0;await Promise.all(['v0','vt'].map(id=>$(id).play()));$('playStatus').textContent='已从头播放';}catch(e){$('playStatus').textContent='请分别点击视频播放按钮';}};sampleOptions();videoView();showQuestion();
+if (location.hash === '#semantic') document.querySelector('[data-page="semantic"]').click();
 </script></body></html>

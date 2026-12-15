@@ -4,7 +4,7 @@ from pathlib import Path
 
 from .metrics import FIELDS as FIELDS, file_hash as file_hash, update_table
 from .video_optical_flow import run_video_analysis
-from .archive import IMAGE_EXPERIMENTS, available_samples, read_sample
+from .archive import IMAGE_EXPERIMENTS, available_samples, incomplete_sample_note, read_sample
 from .color_palette import color_metrics, extract_palette, render_barcode
 from .rendering import read_rgb, setup_font
 from .spatial_diff import render_edges, render_heatmap, spatial_metrics
@@ -29,6 +29,10 @@ def run_analysis(runs_dir, output_dir, experiments, samples=None):
                 raise ValueError(f"{exp_id}: 找不到样本 {sample_id}")
             key = (exp_id, sample_id)
             selected.append(key)
+            note = incomplete_sample_note(runs_dir, *key)
+            if note:
+                print(note, flush=True)
+                continue
             archives[key] = read_sample(runs_dir, *key)
     if len(selected) != len(set(selected)):
         raise ValueError("实验参数重复")

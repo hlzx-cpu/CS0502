@@ -4,6 +4,7 @@ from pathlib import Path
 import cv2
 import streamlit as st
 
+from src.app.semantic import read_video_vectors
 from src.quant_vision.metrics import read_analysis_manifest
 from src.video_pipeline.archive import VIDEO_SAMPLES, read_round
 
@@ -75,6 +76,15 @@ def render_video_page(runs, outputs):
     st.caption(f"当前归档：exp4_video/{sample}/round_{number:02d}/video.mp4")
     st.markdown("**当前轮次描述**")
     st.write(records[number]["description"] if number else "第 0 轮保存原始视频。")
+    try:
+        vectors = read_video_vectors(outputs).get(sample)
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        st.warning(f"视频向量指标暂时无法读取。{error}")
+        vectors = None
+    if vectors:
+        left, right = st.columns(2)
+        left.metric("与原始视频的 CLIP 相似度", f"{vectors[number]['similarity']:.3f}")
+        right.metric("相邻抽样帧一致度", f"{vectors[number]['consistency']:.3f}")
     with st.expander("并排查看全部四轮视频"):
         for i, column in enumerate(st.columns(4)):
             with column:
