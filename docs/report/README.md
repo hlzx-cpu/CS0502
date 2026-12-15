@@ -17,10 +17,12 @@ uv run --locked --group vector python -m src.quant_vector.cli --runs-dir runs --
 
 报告使用 Typst（0.15 及以上版本）排版，工程位于 `docs/report/`，包含模板 `template.typ`、入口 `main.typ` 与 `chapters/` 下全部六章及附录。正文采用 `Noto Serif SC` 搭配 `Noto Sans SC` 标题与矢量 PDF 插图。
 
-如需重新生成第 2 章系统架构图并编译完整报告，在仓库根目录运行：
+如需重新生成第 2 章系统架构图、第 3.3 节角色四视觉配图并编译完整报告，在仓库根目录运行：
 
 ```powershell
 New-Item -ItemType Directory -Path 'outputs/report/diagrams' -Force | Out-Null
 mmdc -i docs/report_sec2_1_and_2_2.md -o outputs/report/diagrams/architecture.md -e pdf -t neutral
+uv run --locked --group vision python -m src.quant_vision.cli --experiments exp1_baseline exp2_short_prompt exp3a_vlm_terra exp3b_t2i_flux --include-video
+uv run --locked --group vision python -m src.quant_vision.ppt_assets
 uv run --locked --group vector python docs/report/build.py --out outputs/report/AI版传话游戏_项目报告.pdf
 ```

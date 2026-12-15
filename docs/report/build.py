@@ -13,6 +13,11 @@ REQUIRED_FIGURES = (
     "outputs/figures/fig2_dual_step_loss_waterfall.pdf",
     "outputs/figures/fig3_decay_curves_shaded.pdf",
     "outputs/figures/fig4_five_axis_radar.pdf",
+    "outputs/vision/ssim_heatmap/exp1_baseline/poster_01_round_05.png",
+    "outputs/vision/edge_overlay/exp1_baseline/poster_01_round_05.png",
+    "outputs/figures/role4_ppt/static_paired_ssim.png",
+    "outputs/vision/palette_strip/exp2_short_prompt/poster_01_palette_barcode.png",
+    "outputs/vision/video_flow/action_01_wave_strip_and_flow.png",
 )
 
 
@@ -31,7 +36,7 @@ def main() -> None:
     for relative in REQUIRED_FIGURES:
         target = ROOT / relative
         if not target.is_file():
-            raise FileNotFoundError(f"编译报告缺少所需矢量图：{target}")
+            raise FileNotFoundError(f"编译报告缺少所需配图：{target}")
 
     output = arguments.out.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
