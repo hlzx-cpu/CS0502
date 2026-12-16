@@ -293,4 +293,5 @@ $('pairedFigure').hidden = !PAGE.paired_figure;
 
 $('exp').onchange=sampleOptions;$('sample').onchange=imageView;$('action').onchange=videoView;buttons('rounds',6,5,i=>{number=i;imageView();});buttons('videoRounds',4,3,i=>{videoNumber=i;videoView();});$('pauseBoth').onclick=stopVideos;$('playBoth').onclick=async()=>{try{for(const id of ['v0','vt'])$(id).currentTime=0;await Promise.all(['v0','vt'].map(id=>$(id).play()));$('playStatus').textContent='已从头播放';}catch(e){$('playStatus').textContent='请分别点击视频播放按钮';}};sampleOptions();videoView();showQuestion();
 if (location.hash === '#semantic') document.querySelector('[data-page="semantic"]').click();
+if (location.hash === '#video') document.querySelector('[data-page="videos"]').click();
 </script></body></html>
