@@ -220,6 +220,13 @@ def export(target):
     (target / "设计方案.html").write_text(hub, encoding="utf-8")
     for name in ("开始审阅.html", "C_米色修订版.html"):
         shutil.copyfile(target / "C_图像档案.html", target / name)
+    (target / "P12_现场演示.html").write_text(
+        '<!doctype html><html lang="zh-CN"><meta charset="utf-8">'
+        "<title>P12 现场演示</title>"
+        '<meta http-equiv="refresh" content="0; url=开始审阅.html#video">'
+        '<a href="开始审阅.html#video">打开动作视频与光流</a></html>\n',
+        encoding="utf-8",
+    )
     return target
 
 
